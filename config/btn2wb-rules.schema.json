@@ -65,20 +65,20 @@
           "default": false,
           "propertyOrder": 30
         },
-        "input_select": {
-          "type": "string",
-          "title": "Имя MQTT топика входа (выбор из списка)",
-          "enum": [""],
-          "options": {
-            "enum_titles": ["— Выберите вход из списка —"]
-          },
-          "default": "",
-          "propertyOrder": 40
-        },
         "input_topic": {
           "type": "string",
-          "title": "Или топик входа вручную (если нет в списке, например: wb-mr6cv3_88/Input 5)",
-          "propertyOrder": 45
+          "title": "Имя MQTT топика входа",
+          "default": "",
+          "_format": "wb-autocomplete",
+          "options": {
+            "wb": {
+              "data": "devices"
+            }
+          },
+          "pattern": "^[^/+#]+/[^/+#]+$",
+          "minLength": 3,
+          "description": "Выберите канал из списка или введите вручную в формате устройство/контрол (например: wb-mr6cv3_88/Input 5).",
+          "propertyOrder": 40
         },
         "event_type": {
           "type": "string",
@@ -149,18 +149,19 @@
           "items": {
             "type": "object",
             "properties": {
-              "topic_select": {
-                "type": "string",
-                "title": "Имя MQTT топика выхода",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите выход —"]
-                },
-                "default": ""
-              },
               "topic": {
                 "type": "string",
-                "title": "Или вручную (wb-mr6cv3_88/K1)"
+                "title": "Топик выхода",
+                "default": "",
+                "_format": "wb-autocomplete",
+                "options": {
+                  "wb": {
+                    "data": "devices"
+                  }
+                },
+                "pattern": "^[^/+#]+/[^/+#]+$",
+                "minLength": 3,
+                "description": "Выберите канал из списка или введите вручную в формате устройство/контрол."
               },
               "comment": {
                 "type": "string",
@@ -200,20 +201,20 @@
           "default": false,
           "propertyOrder": 30
         },
-        "input_select": {
-          "type": "string",
-          "title": "Имя MQTT топика входа (выбор из списка)",
-          "enum": [""],
-          "options": {
-            "enum_titles": ["— Выберите вход из списка —"]
-          },
-          "default": "",
-          "propertyOrder": 40
-        },
         "input_base_topic": {
           "type": "string",
-          "title": "Или базовый топик входа вручную (например: wb-mr6cv3_88/Input 5)",
-          "propertyOrder": 45
+          "title": "Базовый топик входа",
+          "default": "",
+          "_format": "wb-autocomplete",
+          "options": {
+            "wb": {
+              "data": "devices"
+            }
+          },
+          "pattern": "^[^/+#]+/[^/+#]+$",
+          "minLength": 3,
+          "description": "Выберите канал из списка или введите вручную в формате устройство/контрол (например: wb-mr6cv3_88/Input 5).",
+          "propertyOrder": 40
         },
         "dimmer_type": {
           "type": "string",
@@ -292,18 +293,19 @@
           "items": {
             "type": "object",
             "properties": {
-              "topic_select": {
-                "type": "string",
-                "title": "Канал из списка",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите канал диммера —"]
-                },
-                "default": ""
-              },
               "topic": {
                 "type": "string",
-                "title": "Или топик вручную"
+                "title": "Топик канала диммера",
+                "default": "",
+                "_format": "wb-autocomplete",
+                "options": {
+                  "wb": {
+                    "data": "devices"
+                  }
+                },
+                "pattern": "^[^/+#]+/[^/+#]+$",
+                "minLength": 3,
+                "description": "Выберите канал из списка или введите вручную в формате устройство/контрол."
               },
               "comment": {
                 "type": "string",
@@ -362,20 +364,20 @@
               "default": false,
               "propertyOrder": 40
             },
-            "trigger_select": {
-              "type": "string",
-              "title": "Кнопка запуска из списка",
-              "enum": [""],
-              "options": {
-                "enum_titles": ["— Выберите вход из списка —"]
-              },
-              "default": "",
-              "propertyOrder": 48
-            },
             "trigger_topic": {
               "type": "string",
-              "title": "Или топик запуска вручную (например: wb-mr6cv3_88/Input 0 Long Press Counter)",
-              "propertyOrder": 50
+              "title": "Топик кнопки запуска",
+              "default": "",
+              "_format": "wb-autocomplete",
+              "options": {
+                "wb": {
+                  "data": "devices"
+                }
+              },
+              "pattern": "^[^/+#]+/[^/+#]+$",
+              "minLength": 3,
+              "description": "Выберите канал из списка или введите вручную в формате устройство/контрол, включая суффикс события при необходимости.",
+              "propertyOrder": 48
             },
             "delay_sec": {
               "type": "integer",
@@ -458,20 +460,20 @@
                 "default": false,
                 "propertyOrder": 40
               },
-              "trigger_select": {
-                "type": "string",
-                "title": "Кнопка запуска из списка",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите вход из списка —"]
-                },
-                "default": "",
-                "propertyOrder": 48
-              },
               "trigger_topic": {
                 "type": "string",
-                "title": "Или топик запуска вручную (например: wb-mr6cv3_88/Input 2 Double Press Counter)",
-                "propertyOrder": 50
+                "title": "Топик кнопки запуска",
+                "default": "",
+                "_format": "wb-autocomplete",
+                "options": {
+                  "wb": {
+                    "data": "devices"
+                  }
+                },
+                "pattern": "^[^/+#]+/[^/+#]+$",
+                "minLength": 3,
+                "description": "Выберите канал из списка или введите вручную в формате устройство/контрол, включая суффикс события при необходимости.",
+                "propertyOrder": 48
               },
               "outputs": {
                 "type": "array",
@@ -552,18 +554,19 @@
           "items": {
             "type": "object",
             "properties": {
-              "topic_select": {
-                "type": "string",
-                "title": "Вход WD-14 из списка",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите вход WD-14 —"]
-                },
-                "default": ""
-              },
               "topic": {
                 "type": "string",
-                "title": "Или вручную (wb-gpio/EXT1_IN1)"
+                "title": "Топик входа WD-14",
+                "default": "",
+                "_format": "wb-autocomplete",
+                "options": {
+                  "wb": {
+                    "data": "devices"
+                  }
+                },
+                "pattern": "^[^/+#]+/[^/+#]+$",
+                "minLength": 3,
+                "description": "Выберите вход из списка или введите вручную, например wb-gpio/EXT1_IN1."
               },
               "comment": {
                 "type": "string",

@@ -1,24 +1,18 @@
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
 const mqtt = require('mqtt');
 
 const CONFIG_PATH = '/etc/btn2wb-rules.conf';
-const SCHEMA_PATH = '/usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json';
 const RULES_DIR = '/etc/wb-rules';
 const MQTT_URL = 'mqtt://localhost:1883';
 
 let isWritingConfig = false;
 let configDebounce = null;
 let monitorDebounce = null;
-let schemaSyncTimer = null;
-let lastSchemaHash = '';
 
 const activeInputs = new Set();
 const pressHistory = [];
-const discoveredInputs = new Map();  // topic -> { topic, label }
-const discoveredOutputs = new Map(); // topic -> { topic, kind, comment, label }
-const discoveredDimmers = new Map(); // topic -> { topic, label }
+const discoveredOutputs = new Map(); // topic -> { topic, kind, comment }
 const deviceTitles = new Map();      // deviceId -> title
 const controlTitles = new Map();     // "device/control" -> title
 
@@ -64,114 +58,71 @@ function saveConfig(cfg) {
   }
 }
 
-function buildItemLabel(device, control) {
-  const fullTopic = `${device}/${control}`;
-  const devTitle = deviceTitles.get(device) || device;
-  const ctrlTitle = controlTitles.get(fullTopic) || control;
-  return `${devTitle} — ${ctrlTitle} [${fullTopic}]`;
+function migrateLegacyTopicField(object, topicKey, selectKey) {
+  if (!object || typeof object !== 'object') return false;
+
+  let changed = false;
+  const currentTopic = typeof object[topicKey] === 'string' ? object[topicKey].trim() : '';
+  const selectedTopic = typeof object[selectKey] === 'string' ? object[selectKey].trim() : '';
+
+  if (!currentTopic && selectedTopic) {
+    object[topicKey] = selectedTopic;
+    changed = true;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(object, selectKey)) {
+    delete object[selectKey];
+    changed = true;
+  }
+
+  return changed;
 }
 
-function refreshAllLabels() {
-  for (const [topic, item] of discoveredInputs.entries()) {
-    const [dev, ctrl] = topic.split('/');
-    item.label = buildItemLabel(dev, ctrl);
-  }
-  for (const [topic, item] of discoveredOutputs.entries()) {
-    const [dev, ctrl] = topic.split('/');
-    const devTitle = deviceTitles.get(dev) || dev;
-    const ctrlTitle = controlTitles.get(topic) || ctrl;
-    item.comment = `${devTitle} — ${ctrlTitle}`;
-    item.label = buildItemLabel(dev, ctrl);
-  }
-  for (const [topic, item] of discoveredDimmers.entries()) {
-    const [dev, ctrl] = topic.split('/');
-    item.label = buildItemLabel(dev, ctrl);
-  }
-}
+function migrateLegacyTopicFields() {
+  const cfg = loadConfig();
+  if (!cfg) return;
 
-function scheduleSchemaSync() {
-  clearTimeout(schemaSyncTimer);
-  schemaSyncTimer = setTimeout(syncSchemaDropdowns, 2500);
-}
-
-function syncSchemaDropdowns() {
-  try {
-    if (!fs.existsSync(SCHEMA_PATH)) return;
-
-    refreshAllLabels();
-
-    const inputsArr = Array.from(discoveredInputs.values()).sort((a, b) => a.label.localeCompare(b.label, 'ru'));
-    const wd14InputsArr = inputsArr.filter(i => i.topic.startsWith('wb-gpio/EXT'));
-    const outputsArr = Array.from(discoveredOutputs.values()).sort((a, b) => a.label.localeCompare(b.label, 'ru'));
-    const dimmersArr = Array.from(discoveredDimmers.values()).sort((a, b) => a.label.localeCompare(b.label, 'ru'));
-
-    const hash = JSON.stringify({
-      i: inputsArr.map(x => x.topic + x.label),
-      o: outputsArr.map(x => x.topic + x.label),
-      d: dimmersArr.map(x => x.topic + x.label)
+  let changed = false;
+  const migrateTargets = (items) => {
+    if (!Array.isArray(items)) return;
+    items.forEach(item => {
+      changed = migrateLegacyTopicField(item, 'topic', 'topic_select') || changed;
     });
+  };
 
-    if (hash === lastSchemaHash) return;
-    lastSchemaHash = hash;
+  if (cfg.relay) {
+    changed = migrateLegacyTopicField(cfg.relay, 'input_topic', 'input_select') || changed;
+    migrateTargets(cfg.relay.targets);
+  }
 
-    const schema = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8'));
+  if (cfg.dimmer) {
+    changed = migrateLegacyTopicField(cfg.dimmer, 'input_base_topic', 'input_select') || changed;
+    migrateTargets(cfg.dimmer.targets);
+  }
 
-    const inEnums = [''].concat(inputsArr.map(x => x.topic));
-    const inTitles = ['— Выберите вход из списка —'].concat(inputsArr.map(x => x.label));
-
-    const wdEnums = [''].concat(wd14InputsArr.map(x => x.topic));
-    const wdTitles = ['— Выберите вход WD-14 —'].concat(wd14InputsArr.map(x => x.label));
-
-    const outEnums = [''].concat(outputsArr.map(x => x.topic));
-    const outTitles = ['— Выберите выход —'].concat(outputsArr.map(x => x.label));
-
-    const dimEnums = [''].concat(dimmersArr.map(x => x.topic));
-    const dimTitles = ['— Выберите канал диммера —'].concat(dimmersArr.map(x => x.label));
-
-    if (schema.properties?.relay?.properties) {
-      schema.properties.relay.properties.input_select.enum = inEnums;
-      schema.properties.relay.properties.input_select.options.enum_titles = inTitles;
-      const tProps = schema.properties.relay.properties.targets?.items?.properties?.topic_select;
-      if (tProps) {
-        tProps.enum = outEnums;
-        tProps.options.enum_titles = outTitles;
-      }
+  if (cfg.master) {
+    changed = migrateLegacyTopicField(cfg.master.global_master, 'trigger_topic', 'trigger_select') || changed;
+    if (Array.isArray(cfg.master.local_masters)) {
+      cfg.master.local_masters.forEach(master => {
+        changed = migrateLegacyTopicField(master, 'trigger_topic', 'trigger_select') || changed;
+      });
     }
+  }
 
-    if (schema.properties?.dimmer?.properties) {
-      schema.properties.dimmer.properties.input_select.enum = inEnums;
-      schema.properties.dimmer.properties.input_select.options.enum_titles = inTitles;
-      const dProps = schema.properties.dimmer.properties.targets?.items?.properties?.topic_select;
-      if (dProps) {
-        dProps.enum = dimEnums;
-        dProps.options.enum_titles = dimTitles;
-      }
-    }
+  if (cfg.wd14) migrateTargets(cfg.wd14.inputs);
 
-    if (schema.properties?.master?.properties) {
-      const gmTrig = schema.properties.master.properties.global_master?.properties?.trigger_select;
-      if (gmTrig) {
-        gmTrig.enum = inEnums;
-        gmTrig.options.enum_titles = inTitles;
-      }
-      const lmTrig = schema.properties.master.properties.local_masters?.items?.properties?.trigger_select;
-      if (lmTrig) {
-        lmTrig.enum = inEnums;
-        lmTrig.options.enum_titles = inTitles;
-      }
-    }
+  if (changed) {
+    saveConfig(cfg);
+    console.log('[CONFIG] Старые поля MQTT-топиков объединены');
+  }
+}
 
-    if (schema.properties?.wd14?.properties?.inputs?.items?.properties?.topic_select) {
-      const wProps = schema.properties.wd14.properties.inputs.items.properties.topic_select;
-      wProps.enum = wdEnums;
-      wProps.options.enum_titles = wdTitles;
-    }
-
-    fs.writeFileSync(SCHEMA_PATH, JSON.stringify(schema, null, 2), 'utf8');
-    console.log(`[SCHEMA] Обновлены списки: входов=${inputsArr.length}, выходов=${outputsArr.length}`);
-    exec('systemctl reload-or-restart wb-mqtt-confed.service', () => {});
-  } catch (e) {
-    console.error('[SCHEMA] Ошибка обновления схемы:', e.message);
+function refreshDiscoveredOutputComments() {
+  for (const [topic, item] of discoveredOutputs.entries()) {
+    const [device, control] = topic.split('/');
+    const deviceTitle = deviceTitles.get(device) || device;
+    const controlTitle = controlTitles.get(topic) || control;
+    item.comment = `${deviceTitle} — ${controlTitle}`;
   }
 }
 
@@ -243,55 +194,24 @@ function isMonitoredInputTopic(device, control) {
 function collectDevicesFromTopic(device, control) {
   if (device.startsWith('btn2wb_') || device.startsWith('sh_')) return;
   const fullTopic = `${device}/${control}`;
-  const devTitle = deviceTitles.get(device) || device;
-  const ctrlTitle = controlTitles.get(fullTopic) || control;
-  const label = `${devTitle} — ${ctrlTitle} [${fullTopic}]`;
-  let changed = false;
-
-  if (
-    (device === 'wb-gpio' && /^EXT\d+_IN\d+$/.test(control)) ||
-    (/^Input \d+$/.test(control)) ||
-    (device.startsWith('wd14_') && control === 'Input')
-  ) {
-    if (!discoveredInputs.has(fullTopic) || discoveredInputs.get(fullTopic).label !== label) {
-      discoveredInputs.set(fullTopic, { topic: fullTopic, label });
-      changed = true;
-    }
-  }
-
+  let kind = '';
   if (/^wb-mr|^wb-mrm|^wb-mdm/.test(device) && /^K\d+$/.test(control)) {
-    const comment = `${devTitle} — ${ctrlTitle}`;
-    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).label !== label) {
-      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'switch', comment, label });
-      changed = true;
-    }
+    kind = 'switch';
+  } else if (/^wb-led/.test(device) && /^Channel \d+$/.test(control)) {
+    kind = 'switch';
+  } else if (/^dali_/.test(device) && /Brightness$/.test(control)) {
+    kind = 'dimmer_0';
   }
 
-  if (/^wb-led/.test(device) && /^Channel \d+$/.test(control)) {
-    const comment = `${devTitle} — ${ctrlTitle}`;
-    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).label !== label) {
-      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'switch', comment, label });
-      changed = true;
-    }
-    if (!discoveredDimmers.has(fullTopic) || discoveredDimmers.get(fullTopic).label !== label) {
-      discoveredDimmers.set(fullTopic, { topic: fullTopic, label });
-      changed = true;
-    }
-  }
+  if (!kind) return;
 
-  if (/^dali_/.test(device) && /Brightness$/.test(control)) {
-    const comment = `${devTitle} — ${ctrlTitle}`;
-    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).label !== label) {
-      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'dimmer_0', comment, label });
-      changed = true;
-    }
-    if (!discoveredDimmers.has(fullTopic) || discoveredDimmers.get(fullTopic).label !== label) {
-      discoveredDimmers.set(fullTopic, { topic: fullTopic, label });
-      changed = true;
-    }
-  }
-
-  if (changed) scheduleSchemaSync();
+  const deviceTitle = deviceTitles.get(device) || device;
+  const controlTitle = controlTitles.get(fullTopic) || control;
+  discoveredOutputs.set(fullTopic, {
+    topic: fullTopic,
+    kind,
+    comment: `${deviceTitle} — ${controlTitle}`
+  });
 }
 
 function resolveTopic(manualTopic, selectTopic) {
@@ -607,7 +527,6 @@ function processConfigActions() {
       if (cfg.relay.save_and_clear) {
         cfg.relay.save_and_clear = false;
         cfg.relay.custom_filename = '';
-        cfg.relay.input_select = '';
         cfg.relay.input_topic = '';
         cfg.relay.targets = [];
       }
@@ -615,7 +534,6 @@ function processConfigActions() {
     } else if (cfg.relay.clear_only) {
       cfg.relay.clear_only = false;
       cfg.relay.custom_filename = '';
-      cfg.relay.input_select = '';
       cfg.relay.input_topic = '';
       cfg.relay.targets = [];
       modified = true;
@@ -629,7 +547,6 @@ function processConfigActions() {
       if (cfg.dimmer.save_and_clear) {
         cfg.dimmer.save_and_clear = false;
         cfg.dimmer.custom_filename = '';
-        cfg.dimmer.input_select = '';
         cfg.dimmer.input_base_topic = '';
         cfg.dimmer.targets = [];
       }
@@ -637,7 +554,6 @@ function processConfigActions() {
     } else if (cfg.dimmer.clear_only) {
       cfg.dimmer.clear_only = false;
       cfg.dimmer.custom_filename = '';
-      cfg.dimmer.input_select = '';
       cfg.dimmer.input_base_topic = '';
       cfg.dimmer.targets = [];
       modified = true;
@@ -744,7 +660,7 @@ client.on('message', (topic, payloadBuffer) => {
       const meta = JSON.parse(payload);
       const title = (meta.title && (meta.title.ru || meta.title.en)) || devMetaMatch[1];
       deviceTitles.set(devMetaMatch[1], title);
-      scheduleSchemaSync();
+      refreshDiscoveredOutputComments();
     } catch (e) {}
     return;
   }
@@ -755,7 +671,7 @@ client.on('message', (topic, payloadBuffer) => {
       const meta = JSON.parse(payload);
       const title = (meta.title && (meta.title.ru || meta.title.en)) || ctrlMetaMatch[2];
       controlTitles.set(`${ctrlMetaMatch[1]}/${ctrlMetaMatch[2]}`, title);
-      scheduleSchemaSync();
+      refreshDiscoveredOutputComments();
     } catch (e) {}
     return;
   }
@@ -785,6 +701,8 @@ client.on('message', (topic, payloadBuffer) => {
     }
   }
 });
+
+migrateLegacyTopicFields();
 
 if (fs.existsSync(CONFIG_PATH)) {
   fs.watch(CONFIG_PATH, () => {
