@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Конструктор правил wb-rules</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">wb</span>
+        <div>
+          <strong>Конструктор правил</strong>
+          <span>btn2wb-rules</span>
+        </div>
+      </div>
+      <div id="connectionStatus" class="connection-status">Подключаемся…</div>
+    </header>
+
+    <div class="app-layout">
+      <nav class="sidebar" aria-label="Разделы конструктора">
+        <div class="nav-caption">КОНСТРУКТОРЫ</div>
+        <button class="nav-item active" data-tab="relay" type="button"><span class="nav-icon">↔</span>Вход → выход</button>
+        <button class="nav-item" data-tab="dimmer" type="button"><span class="nav-icon">◐</span>Диммер</button>
+        <button class="nav-item" data-tab="master" type="button"><span class="nav-icon">⌂</span>Мастеры</button>
+        <button class="nav-item" data-tab="wd14" type="button"><span class="nav-icon">▦</span>WD-14</button>
+        <div class="nav-separator"></div>
+        <button class="nav-item" data-tab="monitor" type="button"><span class="nav-icon">◉</span>Монитор входов</button>
+        <p class="sidebar-note">Правило сохраняется в<br><code>/etc/wb-rules/</code></p>
+      </nav>
+
+      <main class="content">
+        <section id="builderPanel" class="builder-panel">
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">КОНСТРУКТОР</p>
+              <h1 id="pageTitle">Вход → выход</h1>
+              <p id="pageDescription" class="page-description"></p>
+            </div>
+            <div class="heading-pill"><span class="live-dot"></span>Код обновляется при настройке</div>
+          </div>
+          <form id="builderForm" autocomplete="off"></form>
+        </section>
+
+        <section id="monitorPanel" class="monitor-panel" hidden>
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">МОНИТОРИНГ</p>
+              <h1>Входы</h1>
+              <p class="page-description">Нажмите на топик, чтобы скопировать его.</p>
+            </div>
+            <div class="heading-pill"><span class="live-dot"></span>Обновление в реальном времени</div>
+          </div>
+          <div class="monitor-grid">
+            <section class="panel monitor-card">
+              <div class="panel-heading">
+                <div><p class="eyebrow">СЕЙЧАС</p><h2>Зажатые входы</h2></div>
+              </div>
+              <div id="activeInputs" class="topic-list"></div>
+            </section>
+            <section class="panel monitor-card">
+              <div class="panel-heading">
+                <div><p class="eyebrow">ИСТОРИЯ</p><h2>Последние нажатия</h2></div>
+                <span class="muted-label">до 10 событий</span>
+              </div>
+              <div id="inputHistory" class="topic-list"></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="previewPanel" class="preview-panel">
+          <div class="preview-heading">
+            <div>
+              <p class="eyebrow">ПРЕДПРОСМОТР</p>
+              <h2>Код правила</h2>
+            </div>
+            <div id="previewFiles" class="preview-files"></div>
+          </div>
+          <pre class="code-window"><code id="generatedCode">Заполните параметры правила — код появится здесь.</code></pre>
+        </section>
+
+        <footer id="actionBar" class="action-bar">
+          <div class="action-message">
+            <strong id="actionStatus">Изменения пока не сохранены</strong>
+            <span id="actionHint">«Очистить» сбрасывает текущий конструктор, сохранённые правила остаются.</span>
+          </div>
+          <div class="action-buttons">
+            <button id="clearButton" class="button button-secondary" type="button">Очистить</button>
+            <button id="saveButton" class="button button-primary" type="button" disabled>Сохранить в wb-rules</button>
+          </div>
+        </footer>
+      </main>
+    </div>
+
+    <datalist id="deviceTopics"></datalist>
+    <datalist id="outputTopics"></datalist>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

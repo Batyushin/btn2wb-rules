@@ -1,0 +1,496 @@
+const API = '/api';
+const state = { config: {}, devices: [], outputs: [], tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
+
+const defaults = {
+  relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
+  dimmer: { custom_filename: '', input_base_topic: '', toggle_event: 'single', dim_event: 'long', dimmer_type: 'wb_led', step_percent: 2, tick_ms: 50, targets: [] },
+  master: { global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [] },
+  wd14: { double_press_ms: 300, long_press_ms: 800, inputs: [] }
+};
+
+const tabInfo = {
+  relay: { title: 'Вход → выход', description: 'Свяжите вход или кнопку с одним или несколькими выходами.' },
+  dimmer: { title: 'Диммер', description: 'Настройте включение и плавное изменение яркости по нажатию.' },
+  master: { title: 'Мастеры', description: 'Соберите общий выключатель или несколько зон с выбором выходов.' },
+  wd14: { title: 'WD-14', description: 'Создайте счётчики одиночных, двойных и долгих нажатий.' }
+};
+
+const form = document.getElementById('builderForm');
+const builderPanel = document.getElementById('builderPanel');
+const monitorPanel = document.getElementById('monitorPanel');
+const previewPanel = document.getElementById('previewPanel');
+const actionBar = document.getElementById('actionBar');
+const generatedCode = document.getElementById('generatedCode');
+const previewFiles = document.getElementById('previewFiles');
+const saveButton = document.getElementById('saveButton');
+const clearButton = document.getElementById('clearButton');
+const actionStatus = document.getElementById('actionStatus');
+const connectionStatus = document.getElementById('connectionStatus');
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function getPath(object, path) {
+  return path.split('.').reduce((value, key) => value == null ? undefined : value[key], object);
+}
+
+function setPath(object, path, value) {
+  const keys = path.split('.');
+  const last = keys.pop();
+  let parent = object;
+  keys.forEach((key, index) => {
+    const nextKey = keys[index + 1] || last;
+    if (parent[key] == null) parent[key] = /^\d+$/.test(nextKey) ? [] : {};
+    parent = parent[key];
+  });
+  parent[last] = value;
+}
+
+function mergeDefaults(tab, value) {
+  const base = JSON.parse(JSON.stringify(defaults[tab]));
+  if (!value || typeof value !== 'object') return base;
+  if (tab === 'master') {
+    const localMasters = Array.isArray(value.local_masters) ? value.local_masters : [];
+    return {
+      ...base,
+      ...value,
+      global_master: {
+        ...base.global_master,
+        ...(value.global_master || {}),
+        outputs: Array.isArray(value.global_master && value.global_master.outputs) ? value.global_master.outputs : []
+      },
+      local_masters: localMasters.map(master => ({
+        ...master,
+        outputs: Array.isArray(master.outputs) ? master.outputs : []
+      }))
+    };
+  }
+  const merged = { ...base, ...value };
+  const arrayKey = tab === 'wd14' ? 'inputs' : 'targets';
+  if (!Array.isArray(merged[arrayKey])) merged[arrayKey] = [];
+  return merged;
+}
+
+function ensureConfig() {
+  for (const tab of Object.keys(defaults)) state.config[tab] = mergeDefaults(tab, state.config[tab]);
+  if (!state.config.preview) state.config.preview = { code: '', status: '' };
+  if (!state.config.monitor) state.config.monitor = {};
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(`${API}${path}`, {
+    cache: 'no-store',
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+  });
+  let body = {};
+  try { body = await response.json(); } catch (_) {}
+  if (!response.ok) throw new Error(body.error || `Ошибка ${response.status}`);
+  return { response, body };
+}
+
+function deviceOptions(list) {
+  return list.map(item => `<option value="${escapeHtml(item.topic)}" label="${escapeHtml(item.title || item.topic)}"></option>`).join('');
+}
+
+function refreshDatalists() {
+  document.getElementById('deviceTopics').innerHTML = deviceOptions(state.devices);
+  document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
+}
+
+function fieldInput(path, title, value, options = {}) {
+  const type = options.type || 'text';
+  const list = options.list ? ` list="${options.list}"` : '';
+  const placeholder = options.placeholder ? ` placeholder="${escapeHtml(options.placeholder)}"` : '';
+  const min = options.min != null ? ` min="${options.min}"` : '';
+  const max = options.max != null ? ` max="${options.max}"` : '';
+  const step = options.step != null ? ` step="${options.step}"` : '';
+  const span = options.span || 6;
+  return `<label class="field span-${span}"><span>${escapeHtml(title)}</span><input type="${type}" data-path="${escapeHtml(path)}" value="${escapeHtml(value)}"${list}${placeholder}${min}${max}${step}></label>`;
+}
+
+function fieldSelect(path, title, value, options, span = 6) {
+  const choices = options.map(([key, label]) => `<option value="${escapeHtml(key)}"${String(value) === String(key) ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('');
+  return `<label class="field span-${span}"><span>${escapeHtml(title)}</span><select data-path="${escapeHtml(path)}">${choices}</select></label>`;
+}
+
+function targetRows(path, items, title, buttonText = 'Добавить выход', comment = true) {
+  const rows = items.map((item, index) => `
+    <div class="topic-row${comment ? '' : ' single'}">
+      <input class="row-input" type="text" list="deviceTopics" data-path="${path}.${index}.topic" value="${escapeHtml(item.topic || '')}" placeholder="Устройство/контрол" aria-label="Топик">
+      ${comment ? `<input class="row-input comment-field" type="text" data-path="${path}.${index}.comment" value="${escapeHtml(item.comment || '')}" placeholder="Подпись (необязательно)" aria-label="Подпись">` : ''}
+      <button class="row-remove" type="button" data-remove-array="${path}" data-index="${index}" aria-label="Удалить строку">×</button>
+    </div>`).join('');
+  return `<section class="list-section">
+    <div class="list-heading"><div><h3>${escapeHtml(title)}</h3><p>Выберите из списка или введите топик вручную.</p></div><button class="button-small" type="button" data-add-array="${path}">${escapeHtml(buttonText)}</button></div>
+    <div class="rows">${rows || '<div class="empty-list">Пока нет каналов</div>'}</div>
+  </section>`;
+}
+
+function renderRelay() {
+  const r = state.config.relay;
+  const pulseFields = r.action === 'pulse'
+    ? `${fieldInput('relay.pulse_ms', 'Длительность импульса, мс', r.pulse_ms, { type: 'number', min: 1, span: 4 })}${fieldInput('relay.delay_ms', 'Задержка перед выполнением, мс', r.delay_ms, { type: 'number', min: 0, span: 4 })}`
+    : fieldInput('relay.delay_ms', 'Задержка перед выполнением, мс', r.delay_ms, { type: 'number', min: 0, span: 6 });
+  const actionSpan = r.action === 'pulse' ? 4 : 6;
+  return `<section class="form-card"><h2>Событие и действие</h2>
+    <div class="field-grid">
+      ${fieldInput('relay.input_topic', 'Топик входа', r.input_topic, { list: 'deviceTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldSelect('relay.event_type', 'Событие нажатия', r.event_type, [
+        ['single_counter', 'Одиночное нажатие'], ['double_counter', 'Двойное нажатие'], ['long_counter', 'Долгое нажатие'],
+        ['shortlong_counter', 'Короткое + длинное'], ['change_any', 'Любое изменение'], ['rising_edge', 'Замыкание (0 → 1)']
+      ], 6)}
+      ${fieldSelect('relay.action', 'Действие с выходами', r.action, [['toggle', 'Переключить'], ['on', 'Включить'], ['off', 'Выключить'], ['pulse', 'Импульс']], actionSpan)}
+      ${pulseFields}
+      ${fieldInput('relay.custom_filename', 'Имя файла (необязательно)', r.custom_filename, { placeholder: 'btn2wb_rule', span: 12 })}
+    </div>
+    ${targetRows('relay.targets', r.targets || [], 'Выходы')}
+  </section>`;
+}
+
+function renderDimmer() {
+  const d = state.config.dimmer;
+  return `<section class="form-card"><h2>Включение и диммирование</h2>
+    <div class="field-grid">
+      ${fieldInput('dimmer.input_base_topic', 'Топик входа', d.input_base_topic, { list: 'deviceTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldSelect('dimmer.dimmer_type', 'Тип диммера', d.dimmer_type, [['wb_led', 'WB-LED (0–100)'], ['dali', 'DALI (0–254)']], 6)}
+      ${fieldSelect('dimmer.toggle_event', 'Событие включения', d.toggle_event, [['single', 'Одиночное нажатие'], ['double', 'Двойное нажатие'], ['none', 'Не использовать']], 6)}
+      ${fieldSelect('dimmer.dim_event', 'Событие диммирования', d.dim_event, [['long', 'Долгое удержание'], ['shortlong', 'Короткое + длинное'], ['none', 'Не использовать']], 6)}
+      ${fieldInput('dimmer.step_percent', 'Шаг изменения, %', d.step_percent, { type: 'number', min: 1, max: 100, span: 6 })}
+      ${fieldInput('dimmer.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
+      ${fieldInput('dimmer.custom_filename', 'Имя файла (необязательно)', d.custom_filename, { placeholder: 'btn2wb_dimmer', span: 12 })}
+    </div>
+    ${targetRows('dimmer.targets', d.targets || [], 'Каналы диммеров')}
+  </section>`;
+}
+
+function masterOutputRows(path, outputs, enabledByDefault) {
+  const rows = outputs.map((output, index) => `
+    <div class="master-output-row">
+      <input type="checkbox" data-path="${path}.${index}.enabled"${output.enabled == null ? (enabledByDefault ? ' checked' : '') : (output.enabled ? ' checked' : '')} aria-label="Включить выход">
+      <input class="row-input" type="text" list="outputTopics" data-path="${path}.${index}.topic" value="${escapeHtml(output.topic || '')}" placeholder="Выход устройства/контрол" aria-label="Топик выхода">
+      <button class="row-remove" type="button" data-remove-array="${path}" data-index="${index}" aria-label="Удалить выход">×</button>
+      <input type="hidden" data-path="${path}.${index}.kind" value="${escapeHtml(output.kind || 'switch')}">
+      <input type="hidden" data-path="${path}.${index}.comment" value="${escapeHtml(output.comment || '')}">
+    </div>`).join('');
+  return `<div class="rows">${rows || '<div class="empty-list">Добавьте выходы или нажмите «Обновить список»</div>'}</div>`;
+}
+
+function masterOutputSection(path, outputs, enabledByDefault) {
+  return `<section class="list-section">
+    <div class="list-heading"><div><h3>Выходы</h3><p>Отметьте каналы, которые выключает мастер.</p></div>
+      <div class="row-actions"><button class="button-small" type="button" data-set-enabled="${path}" data-enabled="true">Все</button><button class="button-small" type="button" data-set-enabled="${path}" data-enabled="false">Ничего</button><button class="button-small" type="button" data-add-master-output="${path}" data-enabled-default="${enabledByDefault}">＋ Выход</button></div>
+    </div>${masterOutputRows(path, outputs, enabledByDefault)}
+  </section>`;
+}
+
+function renderMasterCard(master, path, title, global = false, index = 0) {
+  return `<section class="master-card">
+    <div class="master-card-heading"><h3>${escapeHtml(title)}</h3>${global ? '' : `<button class="row-remove" type="button" data-remove-zone="${index}" aria-label="Удалить зону">×</button>`}</div>
+    <div class="field-grid">
+      ${global ? '' : fieldInput(`${path}.name`, 'Название зоны', master.name || '', { placeholder: 'Например, спальня', span: 6 })}
+      ${fieldInput(`${path}.trigger_topic`, global ? 'Кнопка запуска' : 'Топик запуска', master.trigger_topic || '', { list: 'deviceTopics', placeholder: 'Устройство/контрол', span: global ? 6 : 6 })}
+      ${global ? fieldInput(`${path}.delay_sec`, 'Задержка, сек', master.delay_sec || 0, { type: 'number', min: 0, span: 6 }) : ''}
+    </div>
+    ${masterOutputSection(`${path}.outputs`, master.outputs || [], global)}
+  </section>`;
+}
+
+function renderMaster() {
+  const m = state.config.master;
+  const global = m.global_master || defaults.master.global_master;
+  const zones = (m.local_masters || []).map((zone, index) => renderMasterCard(zone, `master.local_masters.${index}`, zone.name || `Зона ${index + 1}`, false, index)).join('');
+  return `<section class="form-card"><div class="list-heading"><div><h2>Мастер-выключатели</h2><p>Топики выходов выбираются из обнаруженных каналов. Их также можно ввести вручную.</p></div><button class="button-small" type="button" id="refreshOutputs">Обновить список</button></div>
+    ${renderMasterCard(global, 'master.global_master', 'Весь дом', true)}
+    <section class="list-section"><div class="list-heading"><div><h3>Локальные мастеры</h3><p>Каждая зона создаёт отдельное правило.</p></div><button class="button-small" type="button" id="addZone">＋ Зона</button></div>${zones || '<div class="empty-list">Локальных зон пока нет</div>'}</section>
+  </section>`;
+}
+
+function renderWd14() {
+  const d = state.config.wd14;
+  return `<section class="form-card"><h2>Счётчики нажатий WD-14</h2>
+    <div class="field-grid">
+      ${fieldInput('wd14.double_press_ms', 'Окно двойного нажатия, мс', d.double_press_ms, { type: 'number', min: 1, span: 6 })}
+      ${fieldInput('wd14.long_press_ms', 'Время долгого удержания, мс', d.long_press_ms, { type: 'number', min: 1, span: 6 })}
+    </div>
+    ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход')}
+  </section>`;
+}
+
+function renderBuilder() {
+  const info = tabInfo[state.tab];
+  document.getElementById('pageTitle').textContent = info.title;
+  document.getElementById('pageDescription').textContent = info.description;
+  form.innerHTML = state.tab === 'relay' ? renderRelay()
+    : state.tab === 'dimmer' ? renderDimmer()
+      : state.tab === 'master' ? renderMaster()
+        : renderWd14();
+  builderPanel.hidden = false;
+  monitorPanel.hidden = true;
+  previewPanel.hidden = false;
+  actionBar.hidden = false;
+  refreshDatalists();
+  updatePreview();
+}
+
+function renderTopicList(elementId, topics, emptyText) {
+  const element = document.getElementById(elementId);
+  const realTopics = topics.filter(topic => topic && topic !== 'Нет зажатых входов');
+  element.innerHTML = realTopics.length
+    ? realTopics.map(topic => `<button type="button" class="topic-link" data-copy="${escapeHtml(topic)}" title="Скопировать топик">${escapeHtml(topic)}</button>`).join('')
+    : `<span class="topic-placeholder">${escapeHtml(emptyText)}</span>`;
+}
+
+function renderMonitor(monitor = {}) {
+  renderTopicList('activeInputs', monitor.active_inputs || [], 'Нет зажатых входов');
+  renderTopicList('inputHistory', monitor.history || [], 'Нажатий пока не было');
+}
+
+form.addEventListener('submit', event => event.preventDefault());
+
+function selectTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
+  if (tab === 'monitor') {
+    builderPanel.hidden = true;
+    monitorPanel.hidden = false;
+    previewPanel.hidden = true;
+    actionBar.hidden = true;
+    document.getElementById('pageTitle').textContent = 'Монитор входов';
+    return;
+  }
+  renderBuilder();
+}
+
+function setStatus(text, error = false) {
+  actionStatus.textContent = text;
+  actionStatus.classList.toggle('status-error', error);
+}
+
+function showToast(text, error = false) {
+  const toast = document.getElementById('toast');
+  toast.textContent = text;
+  toast.classList.toggle('error', error);
+  toast.classList.add('visible');
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => toast.classList.remove('visible'), 2300);
+}
+
+function getCurrentBuilder() {
+  return state.config[state.tab];
+}
+
+async function updatePreview() {
+  if (state.tab === 'monitor') return;
+  const requestId = ++state.previewRequest;
+  saveButton.disabled = true;
+  try {
+    const { body } = await api('/preview', {
+      method: 'POST',
+      body: JSON.stringify({ tab: state.tab, data: getCurrentBuilder() })
+    });
+    if (requestId !== state.previewRequest) return;
+    generatedCode.textContent = body.code || 'Заполните параметры правила — код появится здесь.';
+    generatedCode.classList.toggle('preview-empty', !body.code);
+    previewFiles.textContent = body.files.length ? body.files.map(file => file.filename).join(' · ') : 'Нет готовых правил';
+    saveButton.disabled = body.files.length === 0;
+  } catch (error) {
+    if (requestId !== state.previewRequest) return;
+    generatedCode.textContent = `Предпросмотр недоступен: ${error.message}`;
+    previewFiles.textContent = '';
+  }
+}
+
+function schedulePreview() {
+  clearTimeout(state.previewTimer);
+  state.previewTimer = setTimeout(updatePreview, 220);
+}
+
+function setMasterOutputMetadata(path) {
+  if (!/^master\.(global_master\.outputs|local_masters\.\d+\.outputs)\.\d+\.topic$/.test(path)) return;
+  const topic = getPath(state.config, path);
+  const rowPath = path.slice(0, path.lastIndexOf('.'));
+  const output = getPath(state.config, rowPath);
+  const discovered = state.outputs.find(item => item.topic === topic);
+  if (output && discovered) {
+    output.kind = discovered.kind;
+    output.comment = discovered.comment;
+  }
+}
+
+function handleFieldChange(target) {
+  const path = target.dataset.path;
+  if (!path) return;
+  let value;
+  if (target.type === 'checkbox') value = target.checked;
+  else if (target.type === 'number') value = target.value === '' ? 0 : Number(target.value);
+  else value = target.value;
+  setPath(state.config, path, value);
+  setMasterOutputMetadata(path);
+  setStatus('Есть несохранённые изменения');
+  schedulePreview();
+}
+
+function addArrayRow(path) {
+  const items = getPath(state.config, path);
+  if (!Array.isArray(items)) return;
+  items.push({ topic: '', comment: '' });
+  renderBuilder();
+  setStatus('Есть несохранённые изменения');
+}
+
+function removeArrayRow(path, index) {
+  const items = getPath(state.config, path);
+  if (!Array.isArray(items)) return;
+  items.splice(index, 1);
+  renderBuilder();
+  setStatus('Есть несохранённые изменения');
+}
+
+async function refreshState() {
+  const { body } = await api('/state');
+  state.config = body.config || {};
+  state.devices = body.devices || [];
+  state.outputs = body.outputs || [];
+  ensureConfig();
+  renderMonitor(body.monitor || {});
+  connectionStatus.textContent = 'Подключено к контроллеру';
+  connectionStatus.classList.add('connected');
+  setStatus(state.config.preview.status || 'Конфигурация загружена');
+  renderBuilder();
+}
+
+async function refreshMonitor() {
+  try {
+    const { body } = await api('/monitor');
+    renderMonitor(body);
+  } catch (_) {}
+}
+
+document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+
+form.addEventListener('input', event => {
+  if (event.target.tagName !== 'SELECT') handleFieldChange(event.target);
+});
+form.addEventListener('change', event => {
+  handleFieldChange(event.target);
+  if (event.target.dataset.path === 'relay.action') {
+    renderBuilder();
+    setStatus('Есть несохранённые изменения');
+  }
+});
+form.addEventListener('click', async event => {
+  const addArray = event.target.closest('[data-add-array]');
+  const removeArray = event.target.closest('[data-remove-array]');
+  const addOutput = event.target.closest('[data-add-master-output]');
+  const setEnabled = event.target.closest('[data-set-enabled]');
+  const removeZone = event.target.closest('[data-remove-zone]');
+
+  if (addArray) return addArrayRow(addArray.dataset.addArray);
+  if (removeArray) return removeArrayRow(removeArray.dataset.removeArray, Number(removeArray.dataset.index));
+  if (addOutput) {
+    const rows = getPath(state.config, addOutput.dataset.addMasterOutput);
+    if (Array.isArray(rows)) rows.push({ enabled: addOutput.dataset.enabledDefault === 'true', topic: '', kind: 'switch', comment: '' });
+    renderBuilder();
+    setStatus('Есть несохранённые изменения');
+    return;
+  }
+  if (setEnabled) {
+    const rows = getPath(state.config, setEnabled.dataset.setEnabled) || [];
+    rows.forEach(row => { row.enabled = setEnabled.dataset.enabled === 'true'; });
+    renderBuilder();
+    setStatus('Есть несохранённые изменения');
+    return;
+  }
+  if (removeZone) {
+    state.config.master.local_masters.splice(Number(removeZone.dataset.removeZone), 1);
+    renderBuilder();
+    setStatus('Есть несохранённые изменения');
+  }
+});
+
+form.addEventListener('click', async event => {
+  if (event.target.id === 'addZone') {
+    state.config.master.local_masters.push({ name: '', save_rule: false, select_all: false, deselect_all: false, trigger_topic: '', outputs: [] });
+    renderBuilder();
+    setStatus('Есть несохранённые изменения');
+  }
+  if (event.target.id === 'refreshOutputs') {
+    try {
+      const { body } = await api('/state');
+      state.devices = body.devices || [];
+      state.outputs = body.outputs || [];
+      refreshDatalists();
+      showToast(`Найдено выходов: ${state.outputs.length}`);
+    } catch (error) {
+      showToast(error.message, true);
+    }
+  }
+});
+
+saveButton.addEventListener('click', async () => {
+  saveButton.disabled = true;
+  clearButton.disabled = true;
+  setStatus('Сохраняю правило…');
+  try {
+    const { body } = await api('/save', {
+      method: 'POST',
+      body: JSON.stringify({ tab: state.tab, data: getCurrentBuilder() })
+    });
+    state.config = body.config || state.config;
+    ensureConfig();
+    setStatus(body.status || 'Правило сохранено');
+    showToast(body.status || 'Правило сохранено');
+  } catch (error) {
+    setStatus(error.message, true);
+    showToast(error.message, true);
+  } finally {
+    clearButton.disabled = false;
+    saveButton.disabled = false;
+    updatePreview();
+  }
+});
+
+clearButton.addEventListener('click', async () => {
+  if (!window.confirm('Очистить все поля текущего конструктора? Сохранённые правила не удалятся.')) return;
+  clearButton.disabled = true;
+  saveButton.disabled = true;
+  try {
+    const { body } = await api('/clear', {
+      method: 'POST',
+      body: JSON.stringify({ tab: state.tab })
+    });
+    state.config = body.config || state.config;
+    ensureConfig();
+    renderBuilder();
+    setStatus(body.status || 'Конструктор очищен');
+    showToast('Поля текущего конструктора очищены');
+  } catch (error) {
+    setStatus(error.message, true);
+    showToast(error.message, true);
+  } finally {
+    clearButton.disabled = false;
+  }
+});
+
+document.addEventListener('click', async event => {
+  const copyButton = event.target.closest('[data-copy]');
+  if (!copyButton) return;
+  const topic = copyButton.dataset.copy;
+  try {
+    await navigator.clipboard.writeText(topic);
+    showToast(`Скопировано: ${topic}`);
+  } catch (_) {
+    showToast('Браузер не разрешил копирование', true);
+  }
+});
+
+refreshState().then(() => {
+  state.monitorTimer = setInterval(refreshMonitor, 1800);
+}).catch(error => {
+  connectionStatus.textContent = `Нет связи: ${error.message}`;
+  connectionStatus.classList.add('error');
+  generatedCode.textContent = 'Не удалось загрузить конфигурацию контроллера.';
+  saveButton.disabled = true;
+});
