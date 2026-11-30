@@ -65,21 +65,11 @@
           "default": false,
           "propertyOrder": 30
         },
-        "input_select": {
-          "type": "string",
-          "format": "select2",
-          "title": "Выбор входа из списка (с поиском)",
-          "enum": [""],
-          "options": {
-            "enum_titles": ["— Выберите вход из списка или введите вручную ниже —"]
-          },
-          "default": "",
-          "propertyOrder": 40
-        },
         "input_topic": {
           "type": "string",
-          "title": "Или топик входа вручную (приоритетнее списка, например: wb-mr6cv3_88/Input 5)",
-          "propertyOrder": 45
+          "title": "Топик входа (выберите из списка или введите часть имени, например 88)",
+          "examples": [],
+          "propertyOrder": 40
         },
         "event_type": {
           "type": "string",
@@ -150,19 +140,10 @@
           "items": {
             "type": "object",
             "properties": {
-              "topic_select": {
-                "type": "string",
-                "format": "select2",
-                "title": "Выход из списка",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите выход —"]
-                },
-                "default": ""
-              },
               "topic": {
                 "type": "string",
-                "title": "Или вручную (например: wb-mr6cv3_88/K1)"
+                "title": "Топик выхода (выберите или введите, например 88)",
+                "examples": []
               },
               "comment": {
                 "type": "string",
@@ -202,21 +183,11 @@
           "default": false,
           "propertyOrder": 30
         },
-        "input_select": {
-          "type": "string",
-          "format": "select2",
-          "title": "Выбор входа из списка (с поиском)",
-          "enum": [""],
-          "options": {
-            "enum_titles": ["— Выберите вход из списка или введите вручную ниже —"]
-          },
-          "default": "",
-          "propertyOrder": 40
-        },
         "input_base_topic": {
           "type": "string",
-          "title": "Или базовый топик входа вручную (например: wb-mr6cv3_88/Input 5)",
-          "propertyOrder": 45
+          "title": "Базовый топик входа (выберите из списка или введите часть имени, например 88)",
+          "examples": [],
+          "propertyOrder": 40
         },
         "dimmer_type": {
           "type": "string",
@@ -290,24 +261,15 @@
         "targets": {
           "type": "array",
           "format": "table",
-          "title": "Каналы диммеров (для wb-led: wb-led_50/Channel 2; для DALI: dali_logic_lite_ps_x1_1/Group 1 Brightness)",
+          "title": "Каналы диммеров (wb-led_50/Channel 2 или dali_logic_lite_ps_x1_1/Group 1 Brightness)",
           "propertyOrder": 110,
           "items": {
             "type": "object",
             "properties": {
-              "topic_select": {
-                "type": "string",
-                "format": "select2",
-                "title": "Канал из списка",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите канал диммера —"]
-                },
-                "default": ""
-              },
               "topic": {
                 "type": "string",
-                "title": "Или топик вручную"
+                "title": "Канал / группа диммера",
+                "examples": []
               },
               "comment": {
                 "type": "string",
@@ -366,20 +328,10 @@
               "default": false,
               "propertyOrder": 40
             },
-            "trigger_select": {
-              "type": "string",
-              "format": "select2",
-              "title": "Кнопка запуска из списка",
-              "enum": [""],
-              "options": {
-                "enum_titles": ["— Выберите вход или введите топик счётчика ниже —"]
-              },
-              "default": "",
-              "propertyOrder": 48
-            },
             "trigger_topic": {
               "type": "string",
-              "title": "Или топик запуска вручную (например: wb-mr6cv3_88/Input 0 Long Press Counter)",
+              "title": "Топик кнопки запуска (выберите из списка или впишите счётчик)",
+              "examples": [],
               "propertyOrder": 50
             },
             "delay_sec": {
@@ -463,20 +415,10 @@
                 "default": false,
                 "propertyOrder": 40
               },
-              "trigger_select": {
-                "type": "string",
-                "format": "select2",
-                "title": "Кнопка запуска из списка",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите вход или введите топик ниже —"]
-                },
-                "default": "",
-                "propertyOrder": 48
-              },
               "trigger_topic": {
                 "type": "string",
-                "title": "Или топик запуска вручную (например: wb-mr6cv3_88/Input 2 Double Press Counter)",
+                "title": "Топик кнопки запуска (выберите из списка или впишите счётчик)",
+                "examples": [],
                 "propertyOrder": 50
               },
               "outputs": {
@@ -558,19 +500,10 @@
           "items": {
             "type": "object",
             "properties": {
-              "topic_select": {
-                "type": "string",
-                "format": "select2",
-                "title": "Вход WD-14 из списка",
-                "enum": [""],
-                "options": {
-                  "enum_titles": ["— Выберите вход WD-14 —"]
-                },
-                "default": ""
-              },
               "topic": {
                 "type": "string",
-                "title": "Или вручную (например: wb-gpio/EXT1_IN1)"
+                "title": "Топик входа WD-14 (выберите или введите, например EXT1)",
+                "examples": []
               },
               "comment": {
                 "type": "string",

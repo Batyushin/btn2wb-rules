@@ -14,13 +14,12 @@ let monitorDebounce = null;
 let schemaSyncTimer = null;
 let lastSchemaHash = '';
 
-// Монитор активных входов и обнаруженных входов/выходов
 const activeInputs = new Set();
 const pressHistory = [];
-const discoveredInputs = new Map();  // topic -> { topic, label }
+const discoveredInputs = new Set();
 const discoveredOutputs = new Map(); // topic -> { topic, kind, comment }
-const discoveredDimmers = new Map(); // topic -> { topic, label }
-const deviceTitles = new Map();      // deviceId -> Russian/English title
+const discoveredDimmers = new Set();
+const deviceTitles = new Map();
 
 const client = mqtt.connect(MQTT_URL, {
   clientId: 'btn2wb_rules_' + Math.random().toString(16).slice(2, 8),
@@ -64,86 +63,52 @@ function saveConfig(cfg) {
   }
 }
 
-// Синхронизация выпадающих списков входов/выходов в JSON-схеме wb-mqtt-confed
+// Синхронизация списков автодополнения (examples -> HTML5 datalist) в JSON-схеме
 function scheduleSchemaSync() {
   clearTimeout(schemaSyncTimer);
-  schemaSyncTimer = setTimeout(syncSchemaDropdowns, 2500);
+  schemaSyncTimer = setTimeout(syncSchemaDatalists, 2500);
 }
 
-function syncSchemaDropdowns() {
+function syncSchemaDatalists() {
   try {
     if (!fs.existsSync(SCHEMA_PATH)) return;
 
-    const inputsArr = Array.from(discoveredInputs.values()).sort((a, b) => a.topic.localeCompare(b.topic));
-    const wd14InputsArr = inputsArr.filter(i => i.topic.startsWith('wb-gpio/EXT'));
-    const outputsArr = Array.from(discoveredOutputs.values()).sort((a, b) => a.topic.localeCompare(b.topic));
-    const dimmersArr = Array.from(discoveredDimmers.values()).sort((a, b) => a.topic.localeCompare(b.topic));
+    const inList = Array.from(discoveredInputs).sort();
+    const wdList = inList.filter(t => t.startsWith('wb-gpio/EXT'));
+    const outList = Array.from(discoveredOutputs.keys()).sort();
+    const dimList = Array.from(discoveredDimmers).sort();
 
-    const hash = JSON.stringify({
-      i: inputsArr.map(x => x.topic + x.label),
-      o: outputsArr.map(x => x.topic + x.comment),
-      d: dimmersArr.map(x => x.topic + x.label)
-    });
-
+    const hash = JSON.stringify({ inList, outList, dimList });
     if (hash === lastSchemaHash) return;
     lastSchemaHash = hash;
 
     const schema = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8'));
 
-    const inEnums = [''].concat(inputsArr.map(x => x.topic));
-    const inTitles = ['— Выберите вход из списка или введите вручную ниже —'].concat(inputsArr.map(x => x.label));
-
-    const wdEnums = [''].concat(wd14InputsArr.map(x => x.topic));
-    const wdTitles = ['— Выберите вход WD-14 —'].concat(wd14InputsArr.map(x => x.label));
-
-    const outEnums = [''].concat(outputsArr.map(x => x.topic));
-    const outTitles = ['— Выберите выход —'].concat(outputsArr.map(x => `${x.comment} (${x.topic})`));
-
-    const dimEnums = [''].concat(dimmersArr.map(x => x.topic));
-    const dimTitles = ['— Выберите канал диммера —'].concat(dimmersArr.map(x => x.label));
-
-    // Обновляем списки в схеме
     if (schema.properties?.relay?.properties) {
-      schema.properties.relay.properties.input_select.enum = inEnums;
-      schema.properties.relay.properties.input_select.options.enum_titles = inTitles;
-      const tProps = schema.properties.relay.properties.targets?.items?.properties?.topic_select;
-      if (tProps) {
-        tProps.enum = outEnums;
-        tProps.options.enum_titles = outTitles;
-      }
+      schema.properties.relay.properties.input_topic.examples = inList;
+      const tProp = schema.properties.relay.properties.targets?.items?.properties?.topic;
+      if (tProp) tProp.examples = outList;
     }
 
     if (schema.properties?.dimmer?.properties) {
-      schema.properties.dimmer.properties.input_select.enum = inEnums;
-      schema.properties.dimmer.properties.input_select.options.enum_titles = inTitles;
-      const dProps = schema.properties.dimmer.properties.targets?.items?.properties?.topic_select;
-      if (dProps) {
-        dProps.enum = dimEnums;
-        dProps.options.enum_titles = dimTitles;
-      }
+      schema.properties.dimmer.properties.input_base_topic.examples = inList;
+      const dProp = schema.properties.dimmer.properties.targets?.items?.properties?.topic;
+      if (dProp) dProp.examples = dimList;
     }
 
     if (schema.properties?.master?.properties) {
-      const gmTrig = schema.properties.master.properties.global_master?.properties?.trigger_select;
-      if (gmTrig) {
-        gmTrig.enum = inEnums;
-        gmTrig.options.enum_titles = inTitles;
-      }
-      const lmTrig = schema.properties.master.properties.local_masters?.items?.properties?.trigger_select;
-      if (lmTrig) {
-        lmTrig.enum = inEnums;
-        lmTrig.options.enum_titles = inTitles;
-      }
+      const gmTrig = schema.properties.master.properties.global_master?.properties?.trigger_topic;
+      if (gmTrig) gmTrig.examples = inList;
+      const lmTrig = schema.properties.master.properties.local_masters?.items?.properties?.trigger_topic;
+      if (lmTrig) lmTrig.examples = inList;
     }
 
-    if (schema.properties?.wd14?.properties?.inputs?.items?.properties?.topic_select) {
-      const wProps = schema.properties.wd14.properties.inputs.items.properties.topic_select;
-      wProps.enum = wdEnums;
-      wProps.options.enum_titles = wdTitles;
+    if (schema.properties?.wd14?.properties?.inputs?.items?.properties?.topic) {
+      schema.properties.wd14.properties.inputs.items.properties.topic.examples = wdList;
     }
 
     fs.writeFileSync(SCHEMA_PATH, JSON.stringify(schema, null, 2), 'utf8');
-    console.log(`[SCHEMA] Обновлены списки входов (${inputsArr.length}) и выходов (${outputsArr.length})`);
+    console.log(`[SCHEMA] Обновлено автодополнение: входов=${inList.length}, выходов=${outList.length}`);
     exec('systemctl reload-or-restart wb-mqtt-confed.service', () => {});
   } catch (e) {
     console.error('[SCHEMA] Ошибка обновления схемы:', e.message);
@@ -227,9 +192,8 @@ function collectDevicesFromTopic(device, control) {
     (/^Input \d+$/.test(control)) ||
     (device.startsWith('wd14_') && control === 'Input')
   ) {
-    const label = `${devTitle} — ${control} (${fullTopic})`;
-    if (!discoveredInputs.has(fullTopic) || discoveredInputs.get(fullTopic).label !== label) {
-      discoveredInputs.set(fullTopic, { topic: fullTopic, label });
+    if (!discoveredInputs.has(fullTopic)) {
+      discoveredInputs.add(fullTopic);
       changed = true;
     }
   }
@@ -246,13 +210,12 @@ function collectDevicesFromTopic(device, control) {
   // Каналы wb-led
   if (/^wb-led/.test(device) && /^Channel \d+$/.test(control)) {
     const comment = `${devTitle} — ${control}`;
-    const label = `${devTitle} — ${control} (${fullTopic})`;
     if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).comment !== comment) {
       discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'switch', comment });
       changed = true;
     }
-    if (!discoveredDimmers.has(fullTopic) || discoveredDimmers.get(fullTopic).label !== label) {
-      discoveredDimmers.set(fullTopic, { topic: fullTopic, label });
+    if (!discoveredDimmers.has(fullTopic)) {
+      discoveredDimmers.add(fullTopic);
       changed = true;
     }
   }
@@ -260,13 +223,12 @@ function collectDevicesFromTopic(device, control) {
   // DALI группы и балласты
   if (/^dali_/.test(device) && /Brightness$/.test(control)) {
     const comment = `${devTitle} — ${control}`;
-    const label = `${devTitle} — ${control} (${fullTopic})`;
     if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).comment !== comment) {
       discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'dimmer_0', comment });
       changed = true;
     }
-    if (!discoveredDimmers.has(fullTopic) || discoveredDimmers.get(fullTopic).label !== label) {
-      discoveredDimmers.set(fullTopic, { topic: fullTopic, label });
+    if (!discoveredDimmers.has(fullTopic)) {
+      discoveredDimmers.add(fullTopic);
       changed = true;
     }
   }
@@ -274,17 +236,11 @@ function collectDevicesFromTopic(device, control) {
   if (changed) scheduleSchemaSync();
 }
 
-function resolveTopic(manualTopic, selectTopic) {
-  if (manualTopic && manualTopic.trim()) return manualTopic.trim();
-  if (selectTopic && selectTopic.trim()) return selectTopic.trim();
-  return '';
-}
-
 // Генерация JS для вкладки "Вход -> Реле"
 function generateRelayRule(r) {
-  const baseInput = resolveTopic(r.input_topic, r.input_select);
+  const baseInput = (r.input_topic || '').trim();
   const targets = (r.targets || [])
-    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select), comment: t.comment }))
+    .map(t => ({ topic: (t.topic || '').trim(), comment: t.comment }))
     .filter(t => t.topic);
 
   if (!baseInput || targets.length === 0) return null;
@@ -350,9 +306,9 @@ function generateRelayRule(r) {
 
 // Генерация JS для вкладки "Диммеры (wb-led / DALI)"
 function generateDimmerRule(d) {
-  const baseInput = resolveTopic(d.input_base_topic, d.input_select);
+  const baseInput = (d.input_base_topic || '').trim();
   const targets = (d.targets || [])
-    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select), comment: t.comment }))
+    .map(t => ({ topic: (t.topic || '').trim(), comment: t.comment }))
     .filter(t => t.topic);
 
   if (!baseInput || targets.length === 0) return null;
@@ -458,7 +414,7 @@ function generateMasterRule(masterObj, isGlobal, index) {
     ? 'btn2wb_master_global'
     : `btn2wb_master_${sanitizeName(masterObj.name || ('zone_' + (index + 1)))}`;
 
-  const trigger = resolveTopic(masterObj.trigger_topic, masterObj.trigger_select);
+  const trigger = (masterObj.trigger_topic || '').trim();
   const delayMs = isGlobal ? (Number(masterObj.delay_sec) || 0) * 1000 : 0;
 
   const lines = [];
@@ -497,7 +453,7 @@ function generateMasterRule(masterObj, isGlobal, index) {
 
 function generateWd14CountersRule(wd14) {
   const inputs = (wd14.inputs || [])
-    .map(i => ({ topic: resolveTopic(i.topic, i.topic_select), comment: i.comment }))
+    .map(i => ({ topic: (i.topic || '').trim(), comment: i.comment }))
     .filter(i => i.topic);
 
   if (inputs.length === 0) return null;
@@ -582,7 +538,6 @@ function processConfigActions() {
   if (!cfg) return;
   let modified = false;
 
-  // 1. Вкладка Реле
   if (cfg.relay) {
     if (cfg.relay.save_rule || cfg.relay.save_and_clear) {
       writeRuleFile(generateRelayRule(cfg.relay));
@@ -590,7 +545,6 @@ function processConfigActions() {
       if (cfg.relay.save_and_clear) {
         cfg.relay.save_and_clear = false;
         cfg.relay.custom_filename = '';
-        cfg.relay.input_select = '';
         cfg.relay.input_topic = '';
         cfg.relay.targets = [];
       }
@@ -598,14 +552,12 @@ function processConfigActions() {
     } else if (cfg.relay.clear_only) {
       cfg.relay.clear_only = false;
       cfg.relay.custom_filename = '';
-      cfg.relay.input_select = '';
       cfg.relay.input_topic = '';
       cfg.relay.targets = [];
       modified = true;
     }
   }
 
-  // 2. Вкладка Диммеры
   if (cfg.dimmer) {
     if (cfg.dimmer.save_rule || cfg.dimmer.save_and_clear) {
       writeRuleFile(generateDimmerRule(cfg.dimmer));
@@ -613,7 +565,6 @@ function processConfigActions() {
       if (cfg.dimmer.save_and_clear) {
         cfg.dimmer.save_and_clear = false;
         cfg.dimmer.custom_filename = '';
-        cfg.dimmer.input_select = '';
         cfg.dimmer.input_base_topic = '';
         cfg.dimmer.targets = [];
       }
@@ -621,14 +572,12 @@ function processConfigActions() {
     } else if (cfg.dimmer.clear_only) {
       cfg.dimmer.clear_only = false;
       cfg.dimmer.custom_filename = '';
-      cfg.dimmer.input_select = '';
       cfg.dimmer.input_base_topic = '';
       cfg.dimmer.targets = [];
       modified = true;
     }
   }
 
-  // 3. Вкладка Мастер-выключатели
   if (cfg.master) {
     if (cfg.master.discover_outputs) {
       cfg.master.discover_outputs = false;
@@ -701,7 +650,6 @@ function processConfigActions() {
     }
   }
 
-  // 4. Вкладка WD-14
   if (cfg.wd14 && cfg.wd14.save_rule) {
     cfg.wd14.save_rule = false;
     writeRuleFile(generateWd14CountersRule(cfg.wd14));
@@ -768,4 +716,4 @@ if (fs.existsSync(CONFIG_PATH)) {
   });
 }
 
-console.log('[SERVICE] Сервис btn2wb-rules v1.0.2 запущен');
+console.log('[SERVICE] Сервис btn2wb-rules v1.0.3 запущен');
