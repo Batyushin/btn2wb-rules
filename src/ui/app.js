@@ -120,12 +120,23 @@ function isIlluminanceInput(item) {
   return /(?:illuminance|illumination|lux|light.?level|освещ)/i.test(inputTopicLabel(item));
 }
 
+function isDaliOutput(item) {
+  const device = String(item.topic || '').split('/')[0];
+  return /dali/i.test(device);
+}
+
+function isDimmerOutput(item) {
+  const device = String(item.topic || '').split('/')[0];
+  return /^wb-mdm(?:3|_3)(?:_|$)/i.test(device) || /^wb-led(?:_|$)/i.test(device) || isDaliOutput(item);
+}
+
 function refreshDatalists() {
   document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs.filter(item => !isMotionInput(item) && !isIlluminanceInput(item)));
   document.getElementById('motionTopics').innerHTML = deviceOptions(state.inputs.filter(isMotionInput));
   document.getElementById('illuminanceTopics').innerHTML = deviceOptions(state.inputs.filter(isIlluminanceInput));
   document.getElementById('discreteInputTopics').innerHTML = deviceOptions(state.discreteInputs);
   document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
+  document.getElementById('dimmerOutputTopics').innerHTML = deviceOptions(state.outputs.filter(isDimmerOutput));
 }
 
 function suggestedDimTopic(baseTopic, eventType) {
@@ -204,7 +215,7 @@ function renderDimmer() {
       ${fieldInput('dimmer.step_percent', 'Шаг изменения за тик', d.step_percent, { type: 'number', min: 1, max: 100, span: 6 })}
       ${fieldInput('dimmer.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
     </div>
-    ${targetRows('dimmer.targets', d.targets || [], 'Каналы диммеров', 'Добавить выход', 'outputTopics')}
+    ${targetRows('dimmer.targets', d.targets || [], 'Каналы диммеров', 'Добавить выход', 'dimmerOutputTopics')}
   </section>`;
 }
 
