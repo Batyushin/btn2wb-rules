@@ -1,6 +1,6 @@
 {
   "name": "btn2wb-rules",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Визуальный конструктор wb-rules и настройка штатной логики WB-MR6C для Wiren Board",
   "main": "index.js",
   "author": "Дмитрий Батюшин (@red_ik)",
