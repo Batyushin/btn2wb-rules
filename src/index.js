@@ -709,11 +709,19 @@ function generateRelayRule(r) {
   }
 
   const execBody = [];
-  targets.forEach(t => {
+  if (r.action === 'toggle') {
+    const targetList = targets.map(t => jsString(t.topic)).join(', ');
+    execBody.push(`    var targetTopics = [${targetList}];`);
+    execBody.push(`    var allOn = targetTopics.every(function (topic) {`);
+    execBody.push(`      var value = dev[topic];`);
+    execBody.push(`      var normalized = String(value).toLowerCase();`);
+    execBody.push(`      return value === true || value === 1 || normalized === "1" || normalized === "true" || normalized === "on";`);
+    execBody.push(`    });`);
+    execBody.push(`    var nextState = !allOn;`);
+    execBody.push(`    targetTopics.forEach(function (topic) { dev[topic] = nextState; });`);
+  } else targets.forEach(t => {
     const topic = jsString(t.topic);
-    if (r.action === 'toggle') {
-      execBody.push(`    dev[${topic}] = !dev[${topic}];`);
-    } else if (r.action === 'on') {
+    if (r.action === 'on') {
       execBody.push(`    dev[${topic}] = true;`);
     } else if (r.action === 'off') {
       execBody.push(`    dev[${topic}] = false;`);
@@ -750,122 +758,161 @@ function generateDimmerRule(d) {
   const baseName = d.custom_filename && d.custom_filename.trim()
     ? sanitizeName(d.custom_filename)
     : 'btn2wb_dim_' + sanitizeName(baseInput);
+  const hasToggle = d.toggle_event !== 'none';
+  const hasDimming = d.dim_event !== 'none';
+  if (!hasToggle && !hasDimming) return null;
+
   const toggleTopic = baseInput + (d.toggle_event === 'double' ? ' Double Press Counter' : ' Single Press Counter');
   const dimTopic = baseInput + (d.dim_event === 'shortlong' ? ' Shortlong Press Counter' : ' Long Press Counter');
   const step = Number(d.step_percent) || (isDali ? 5 : 2);
   const interval = Number(d.tick_ms) || (isDali ? 60 : 50);
-  const lines = ['// WB: Rules Диммирование ' + (isDali ? 'группы Arlight' : 'канала WB-LED'), '// Вход: ' + safeComment(baseInput)];
-  const usedNames = new Set();
+  const brightnessTopics = targets.map(target => isDali ? target.topic : target.topic + ' Brightness');
+  const switchTopics = targets.map(target => target.topic);
+  const triggerTopics = [];
+  if (hasToggle) triggerTopics.push(toggleTopic);
+  if (hasDimming) triggerTopics.push(dimTopic, baseInput);
 
-  targets.forEach((target, index) => {
-    let name = sanitizeName(target.topic)
-      .replace(/_channel_(\d+)$/, '_ch$1')
-      .replace(/_brightness$/, '');
-    if (usedNames.has(name)) name += '_' + (index + 1);
-    usedNames.add(name);
+  const lines = [
+    '// WB: Rules Диммирование ' + (isDali ? 'группы Arlight' : 'группы WB-LED'),
+    '// Вход: ' + safeComment(baseInput),
+    '// Короткое нажатие, запуск/остановка диммирования и все каналы обрабатываются одним правилом.',
+    '(function () {',
+    '  var TOGGLE_TOPIC = ' + jsString(toggleTopic) + ';',
+    '  var DIM_TOPIC = ' + jsString(dimTopic) + ';',
+    '  var INPUT_TOPIC = ' + jsString(baseInput) + ';',
+    '  var BRIGHTNESS_TOPICS = ' + JSON.stringify(brightnessTopics) + ';',
+    '  var SWITCH_TOPICS = ' + JSON.stringify(switchTopics) + ';',
+    '  var DIM_STEP = ' + step + ';',
+    '  var DIM_INTERVAL_MS = ' + interval + ';',
+    '  var DIM_MAX = ' + (isDali ? 254 : 100) + ';',
+    '  var directionUp = true;',
+    '  var dimTimer = null;',
+    '',
+    '  function isOn(value) {',
+    '    var normalized = String(value).toLowerCase();',
+    '    return value === true || value === 1 || normalized === "1" || normalized === "true" || normalized === "on";',
+    '  }',
+    '',
+    '  function brightness(topic) {',
+    '    var value = Number(dev[topic]);',
+    '    return isNaN(value) ? 0 : value;',
+    '  }',
+    '',
+    '  function allAtMinimum() {',
+    '    return BRIGHTNESS_TOPICS.every(function (topic) { return brightness(topic) <= 1; });',
+    '  }',
+    '',
+    '  function allAtMaximum() {',
+    '    return BRIGHTNESS_TOPICS.every(function (topic) { return brightness(topic) >= DIM_MAX; });',
+    '  }',
+    '',
+    '  function stopDimming(reverseDirection) {',
+    '    if (dimTimer === null) return;',
+    '    clearTimeout(dimTimer);',
+    '    dimTimer = null;',
+    '    if (reverseDirection) directionUp = !directionUp;',
+    '  }',
+    '',
+    '  function dimTick() {',
+    '    if (!isOn(dev[INPUT_TOPIC])) {',
+    '      dimTimer = null;',
+    '      directionUp = !directionUp;',
+    '      return;',
+    '    }',
+    '    var allReachedLimit = true;',
+    '    BRIGHTNESS_TOPICS.forEach(function (topic) {',
+    '      var current = brightness(topic);',
+    '      if (directionUp) {',
+    '        current = Math.min(DIM_MAX, current + DIM_STEP);',
+    '        if (current < DIM_MAX) allReachedLimit = false;',
+    '      } else {',
+    '        current = Math.max(1, current - DIM_STEP);',
+    '        if (current > 1) allReachedLimit = false;',
+    '      }',
+    '      dev[topic] = current;',
+    '    });',
+    '    if (allReachedLimit) {',
+    '      dimTimer = null;',
+    '      directionUp = !directionUp;',
+    '      return;',
+    '    }',
+    '    dimTimer = setTimeout(dimTick, DIM_INTERVAL_MS);',
+    '  }',
+    '',
+    '  function startDimming() {',
+    '    if (dimTimer !== null) return;',
+    ...(!isDali ? [
+      '    SWITCH_TOPICS.forEach(function (topic) { dev[topic] = true; });',
+      '    BRIGHTNESS_TOPICS.forEach(function (topic) {',
+      '      if (brightness(topic) <= 0) dev[topic] = 1;',
+      '    });'
+    ] : [
+      '    BRIGHTNESS_TOPICS.forEach(function (topic) {',
+      '      if (brightness(topic) <= 0) dev[topic] = 1;',
+      '    });'
+    ]),
+    '    if (allAtMaximum()) directionUp = false;',
+    '    else if (allAtMinimum()) directionUp = true;',
+    '    dimTimer = setTimeout(dimTick, DIM_INTERVAL_MS);',
+    '  }',
+    '',
+    '  function toggleGroup() {'
+  ];
 
-    const singleVar = 'singlePress_' + name;
-    const longVar = 'longPress_' + name;
-    const inputVar = 'inputState_' + name;
-    const switchVar = 'switchControl_' + name;
-    const brightnessVar = (isDali ? 'daliControl_' : 'brightnessControl_') + name;
-    const timerVar = 'timerName_' + name;
-    const directionVar = 'direction_' + name;
-    const stepVar = 'step_' + name;
-    const intervalVar = 'interval_' + name;
-    const brightnessTopic = isDali ? target.topic : target.topic + ' Brightness';
+  if (isDali) {
+    lines.push('    var groupIsOn = BRIGHTNESS_TOPICS.every(function (topic) { return brightness(topic) > 0; });');
+    lines.push('    if (groupIsOn) {');
+    lines.push('      BRIGHTNESS_TOPICS.forEach(function (topic) { dev[topic] = 0; });');
+    lines.push('      directionUp = true;');
+    lines.push('    } else {');
+    lines.push('      BRIGHTNESS_TOPICS.forEach(function (topic) { if (brightness(topic) <= 0) dev[topic] = DIM_MAX; });');
+    lines.push('      directionUp = allAtMaximum() ? false : true;');
+    lines.push('    }');
+  } else {
+    lines.push('    var groupIsOn = SWITCH_TOPICS.every(function (topic, index) {');
+    lines.push('      return isOn(dev[topic]) && brightness(BRIGHTNESS_TOPICS[index]) > 0;');
+    lines.push('    });');
+    lines.push('    var nextState = !groupIsOn;');
+    lines.push('    SWITCH_TOPICS.forEach(function (topic) { dev[topic] = nextState; });');
+    lines.push('    if (nextState) {');
+    lines.push('      BRIGHTNESS_TOPICS.forEach(function (topic) { if (brightness(topic) <= 0) dev[topic] = 1; });');
+    lines.push('      directionUp = allAtMaximum() ? false : true;');
+    lines.push('    } else {');
+    lines.push('      directionUp = true;');
+    lines.push('    }');
+  }
 
-    lines.push('');
-    lines.push('var ' + singleVar + ' = ' + jsString(toggleTopic) + ';');
-    lines.push('var ' + longVar + ' = ' + jsString(dimTopic) + ';');
-    lines.push('var ' + inputVar + ' = ' + jsString(baseInput) + ';');
-    if (!isDali) lines.push('var ' + switchVar + ' = ' + jsString(target.topic) + ';');
-    lines.push('var ' + brightnessVar + ' = ' + jsString(brightnessTopic) + ';');
-    lines.push('var ' + timerVar + ' = ' + jsString('dimming_' + name) + ';');
-    lines.push('var ' + directionVar + ' = true; // true = вверх, false = вниз');
-    lines.push('var ' + stepVar + ' = ' + step + '; // Шаг изменения яркости за тик');
-    lines.push('var ' + intervalVar + ' = ' + interval + '; // Интервал тикера в мс');
+  lines.push(
+    '  }',
+    '',
+    '  defineRule(' + jsString(baseName) + ', {',
+    '    whenChanged: ' + JSON.stringify(triggerTopics) + ',',
+    '    then: function (newValue, devName, cellName) {',
+    '      var changedTopic = devName + "/" + cellName;',
+    '      if (changedTopic === INPUT_TOPIC) {',
+    '        if (!isOn(newValue)) stopDimming(true);',
+    '        return;',
+    '      }'
+  );
 
-    if (d.toggle_event !== 'none') {
-      lines.push('');
-      lines.push('/* Короткое нажатие — вкл / выкл */');
-      lines.push('defineRule(' + jsString('toggle_' + name) + ', {');
-      lines.push('  whenChanged: ' + singleVar + ',');
-      lines.push('  then: function (newValue, devName, cellName) {');
-      lines.push('    if (newValue === 0) return;');
-      if (isDali) {
-        lines.push('    if (dev[' + brightnessVar + '] > 0) {');
-        lines.push('      dev[' + brightnessVar + '] = 0;');
-        lines.push('      ' + directionVar + ' = true;');
-        lines.push('    } else {');
-        lines.push('      dev[' + brightnessVar + '] = 254;');
-        lines.push('      ' + directionVar + ' = false;');
-        lines.push('    }');
-      } else {
-        lines.push('    var newState = !dev[' + switchVar + '];');
-        lines.push('    dev[' + switchVar + '] = newState;');
-        lines.push('    if (!newState) { ' + directionVar + ' = true; }');
-        lines.push('    else if (dev[' + brightnessVar + '] >= 100) { ' + directionVar + ' = false; }');
-      }
-      lines.push('  }');
-      lines.push('});');
-    }
+  if (hasToggle) {
+    lines.push(
+      '      if (changedTopic === TOGGLE_TOPIC && newValue !== 0 && newValue !== false && newValue !== "0") {',
+      '        stopDimming(false);',
+      '        toggleGroup();',
+      '        return;',
+      '      }'
+    );
+  }
+  if (hasDimming) {
+    lines.push(
+      '      if (changedTopic === DIM_TOPIC && newValue !== 0 && newValue !== false && newValue !== "0") {',
+      '        startDimming();',
+      '      }'
+    );
+  }
 
-    if (d.dim_event !== 'none') {
-      lines.push('');
-      lines.push('/* Длинное нажатие — запуск диммирования */');
-      lines.push('defineRule(' + jsString('start_dimming_' + name) + ', {');
-      lines.push('  whenChanged: ' + longVar + ',');
-      lines.push('  then: function (newValue, devName, cellName) {');
-      lines.push('    if (newValue === 0) return;');
-      if (isDali) {
-        lines.push('    if (dev[' + brightnessVar + '] === 0) ' + directionVar + ' = true;');
-        lines.push('    else if (dev[' + brightnessVar + '] >= 254) ' + directionVar + ' = false;');
-      } else {
-        lines.push('    if (!dev[' + switchVar + ']) {');
-        lines.push('      dev[' + brightnessVar + '] = 1;');
-        lines.push('      dev[' + switchVar + '] = true;');
-        lines.push('      ' + directionVar + ' = true;');
-        lines.push('    } else {');
-        lines.push('      if (dev[' + brightnessVar + '] <= 1) ' + directionVar + ' = true;');
-        lines.push('      else if (dev[' + brightnessVar + '] >= 100) ' + directionVar + ' = false;');
-        lines.push('    }');
-      }
-      lines.push('    startTicker(' + timerVar + ', ' + intervalVar + ');');
-      lines.push('  }');
-      lines.push('});');
-      lines.push('');
-      lines.push('/* Цикл изменения яркости по таймеру */');
-      lines.push('defineRule(' + jsString('process_dimming_' + name) + ', {');
-      lines.push('  when: function () { return timers[' + timerVar + '].firing; },');
-      lines.push('  then: function () {');
-      lines.push('    if (dev[' + inputVar + ']) {');
-      lines.push('      var current = Number(dev[' + brightnessVar + ']) || 0;');
-      lines.push('      if (' + directionVar + ') {');
-      lines.push('        current += ' + stepVar + ';');
-      lines.push('        if (current >= ' + (isDali ? 254 : 100) + ') {');
-      lines.push('          current = ' + (isDali ? 254 : 100) + ';');
-      lines.push('          timers[' + timerVar + '].stop();');
-      lines.push('          ' + directionVar + ' = false;');
-      lines.push('        }');
-      lines.push('      } else {');
-      lines.push('        current -= ' + stepVar + ';');
-      lines.push('        if (current <= 1) {');
-      lines.push('          current = 1;');
-      lines.push('          timers[' + timerVar + '].stop();');
-      lines.push('          ' + directionVar + ' = true;');
-      lines.push('        }');
-      lines.push('      }');
-      lines.push('      dev[' + brightnessVar + '] = current;');
-      lines.push('    } else {');
-      lines.push('      timers[' + timerVar + '].stop();');
-      lines.push('      ' + directionVar + ' = !' + directionVar + ';');
-      lines.push('    }');
-      lines.push('  }');
-      lines.push('});');
-    }
-  });
-
+  lines.push('    }', '  });', '})();');
   return { filename: baseName + '.js', code: lines.join('\n') };
 }
 
