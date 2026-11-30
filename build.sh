@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="2.0.10"
+PKG_VER="2.0.11"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
@@ -15,13 +15,11 @@ rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}/DEBIAN"
 mkdir -p "${BUILD_DIR}/usr/lib/${PKG_NAME}"
 mkdir -p "${BUILD_DIR}/etc"
-mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas"
 mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d"
 mkdir -p "${BUILD_DIR}/usr/lib/systemd/system"
 
 cp -r src/* "${BUILD_DIR}/usr/lib/${PKG_NAME}/"
 cp config/btn2wb-rules.conf "${BUILD_DIR}/etc/btn2wb-rules.conf"
-cp config/btn2wb-rules.schema.json "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json"
 cp config/btn2wb-rules.gate.json "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d/btn2wb-rules.json"
 cp systemd/btn2wb-rules.service "${BUILD_DIR}/usr/lib/systemd/system/btn2wb-rules.service"
 
@@ -45,6 +43,7 @@ EOF
 cat <<'EOF' > "${BUILD_DIR}/DEBIAN/postinst"
 #!/bin/sh
 set -e
+rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json
 systemctl daemon-reload
 systemctl enable btn2wb-rules.service
 systemctl restart btn2wb-rules.service
@@ -73,6 +72,7 @@ systemctl restart wb-mqtt-confed.service || true
 wb-homeui-gates apply >/dev/null 2>&1 || true
 if [ "$1" = "purge" ]; then
   rm -f /etc/btn2wb-rules.conf
+  rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json
 fi
 exit 0
 EOF

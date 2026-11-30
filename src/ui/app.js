@@ -1,18 +1,18 @@
 const API = '/api';
-const state = { config: {}, devices: [], outputs: [], tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
+const state = { config: {}, inputs: [], outputs: [], tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
 
 const defaults = {
   relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
   dimmer: { custom_filename: '', input_base_topic: '', toggle_event: 'single', dim_event: 'long', dimmer_type: 'wb_led', step_percent: 2, tick_ms: 50, targets: [] },
-  master: { global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [] },
+  master: { mode: 'global', global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [{ name: '', trigger_topic: '', outputs: [] }] },
   wd14: { double_press_ms: 300, long_press_ms: 800, inputs: [] }
 };
 
 const tabInfo = {
   relay: { title: 'Вход → выход', description: 'Свяжите вход или кнопку с одним или несколькими выходами.' },
   dimmer: { title: 'Диммер', description: 'Настройте включение и плавное изменение яркости по нажатию.' },
-  master: { title: 'Мастеры', description: 'Соберите общий выключатель или несколько зон с выбором выходов.' },
-  wd14: { title: 'WD-14', description: 'Создайте счётчики одиночных, двойных и долгих нажатий.' }
+  master: { title: 'Мастеры', description: 'Настройте один мастер за раз. Для следующей зоны очистите форму и соберите новое правило.' },
+  wd14: { title: 'WBIO-DI-WD-14', description: 'Создайте счётчики одиночных, двойных и долгих нажатий.' }
 };
 
 const form = document.getElementById('builderForm');
@@ -51,10 +51,14 @@ function mergeDefaults(tab, value) {
   const base = JSON.parse(JSON.stringify(defaults[tab]));
   if (!value || typeof value !== 'object') return base;
   if (tab === 'master') {
-    const localMasters = Array.isArray(value.local_masters) ? value.local_masters : [];
+    const storedLocalMasters = Array.isArray(value.local_masters) ? value.local_masters : [];
+    const localMasters = storedLocalMasters.length ? storedLocalMasters : [base.local_masters[0]];
     return {
       ...base,
       ...value,
+      mode: value.mode === 'local' || value.mode === 'global'
+        ? value.mode
+        : storedLocalMasters.length ? 'local' : 'global',
       global_master: {
         ...base.global_master,
         ...(value.global_master || {}),
@@ -95,7 +99,7 @@ function deviceOptions(list) {
 }
 
 function refreshDatalists() {
-  document.getElementById('deviceTopics').innerHTML = deviceOptions(state.devices);
+  document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs);
   document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
 }
 
@@ -115,11 +119,11 @@ function fieldSelect(path, title, value, options, span = 6) {
   return `<label class="field span-${span}"><span>${escapeHtml(title)}</span><select data-path="${escapeHtml(path)}">${choices}</select></label>`;
 }
 
-function targetRows(path, items, title, buttonText = 'Добавить выход', comment = true) {
+function targetRows(path, items, title, buttonText = 'Добавить выход', topicList = 'outputTopics', labelField = '') {
   const rows = items.map((item, index) => `
-    <div class="topic-row${comment ? '' : ' single'}">
-      <input class="row-input" type="text" list="deviceTopics" data-path="${path}.${index}.topic" value="${escapeHtml(item.topic || '')}" placeholder="Устройство/контрол" aria-label="Топик">
-      ${comment ? `<input class="row-input comment-field" type="text" data-path="${path}.${index}.comment" value="${escapeHtml(item.comment || '')}" placeholder="Подпись (необязательно)" aria-label="Подпись">` : ''}
+    <div class="topic-row${labelField ? '' : ' single'}">
+      <input class="row-input" type="text" list="${topicList}" data-path="${path}.${index}.topic" value="${escapeHtml(item.topic || '')}" placeholder="Устройство/контрол" aria-label="Топик">
+      ${labelField ? `<input class="row-input comment-field" type="text" data-path="${path}.${index}.comment" value="${escapeHtml(item.comment || '')}" placeholder="${escapeHtml(labelField)}" aria-label="${escapeHtml(labelField)}">` : ''}
       <button class="row-remove" type="button" data-remove-array="${path}" data-index="${index}" aria-label="Удалить строку">×</button>
     </div>`).join('');
   return `<section class="list-section">
@@ -136,7 +140,7 @@ function renderRelay() {
   const actionSpan = r.action === 'pulse' ? 4 : 6;
   return `<section class="form-card"><h2>Событие и действие</h2>
     <div class="field-grid">
-      ${fieldInput('relay.input_topic', 'Топик входа', r.input_topic, { list: 'deviceTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldInput('relay.input_topic', 'Топик входа', r.input_topic, { list: 'inputTopics', placeholder: 'Устройство/контрол', span: 6 })}
       ${fieldSelect('relay.event_type', 'Событие нажатия', r.event_type, [
         ['single_counter', 'Одиночное нажатие'], ['double_counter', 'Двойное нажатие'], ['long_counter', 'Долгое нажатие'],
         ['shortlong_counter', 'Короткое + длинное'], ['change_any', 'Любое изменение'], ['rising_edge', 'Замыкание (0 → 1)']
@@ -145,7 +149,7 @@ function renderRelay() {
       ${pulseFields}
       ${fieldInput('relay.custom_filename', 'Имя файла (необязательно)', r.custom_filename, { placeholder: 'btn2wb_rule', span: 12 })}
     </div>
-    ${targetRows('relay.targets', r.targets || [], 'Выходы')}
+    ${targetRows('relay.targets', r.targets || [], 'Выходы', 'Добавить выход', 'outputTopics')}
   </section>`;
 }
 
@@ -153,7 +157,7 @@ function renderDimmer() {
   const d = state.config.dimmer;
   return `<section class="form-card"><h2>Включение и диммирование</h2>
     <div class="field-grid">
-      ${fieldInput('dimmer.input_base_topic', 'Топик входа', d.input_base_topic, { list: 'deviceTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldInput('dimmer.input_base_topic', 'Топик входа', d.input_base_topic, { list: 'inputTopics', placeholder: 'Устройство/контрол', span: 6 })}
       ${fieldSelect('dimmer.dimmer_type', 'Тип диммера', d.dimmer_type, [['wb_led', 'WB-LED (0–100)'], ['dali', 'DALI (0–254)']], 6)}
       ${fieldSelect('dimmer.toggle_event', 'Событие включения', d.toggle_event, [['single', 'Одиночное нажатие'], ['double', 'Двойное нажатие'], ['none', 'Не использовать']], 6)}
       ${fieldSelect('dimmer.dim_event', 'Событие диммирования', d.dim_event, [['long', 'Долгое удержание'], ['shortlong', 'Короткое + длинное'], ['none', 'Не использовать']], 6)}
@@ -161,7 +165,7 @@ function renderDimmer() {
       ${fieldInput('dimmer.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
       ${fieldInput('dimmer.custom_filename', 'Имя файла (необязательно)', d.custom_filename, { placeholder: 'btn2wb_dimmer', span: 12 })}
     </div>
-    ${targetRows('dimmer.targets', d.targets || [], 'Каналы диммеров')}
+    ${targetRows('dimmer.targets', d.targets || [], 'Каналы диммеров', 'Добавить выход', 'outputTopics')}
   </section>`;
 }
 
@@ -172,7 +176,6 @@ function masterOutputRows(path, outputs, enabledByDefault) {
       <input class="row-input" type="text" list="outputTopics" data-path="${path}.${index}.topic" value="${escapeHtml(output.topic || '')}" placeholder="Выход устройства/контрол" aria-label="Топик выхода">
       <button class="row-remove" type="button" data-remove-array="${path}" data-index="${index}" aria-label="Удалить выход">×</button>
       <input type="hidden" data-path="${path}.${index}.kind" value="${escapeHtml(output.kind || 'switch')}">
-      <input type="hidden" data-path="${path}.${index}.comment" value="${escapeHtml(output.comment || '')}">
     </div>`).join('');
   return `<div class="rows">${rows || '<div class="empty-list">Добавьте выходы или нажмите «Обновить список»</div>'}</div>`;
 }
@@ -187,10 +190,10 @@ function masterOutputSection(path, outputs, enabledByDefault) {
 
 function renderMasterCard(master, path, title, global = false, index = 0) {
   return `<section class="master-card">
-    <div class="master-card-heading"><h3>${escapeHtml(title)}</h3>${global ? '' : `<button class="row-remove" type="button" data-remove-zone="${index}" aria-label="Удалить зону">×</button>`}</div>
+    <div class="master-card-heading"><h3>${escapeHtml(title)}</h3></div>
     <div class="field-grid">
       ${global ? '' : fieldInput(`${path}.name`, 'Название зоны', master.name || '', { placeholder: 'Например, спальня', span: 6 })}
-      ${fieldInput(`${path}.trigger_topic`, global ? 'Кнопка запуска' : 'Топик запуска', master.trigger_topic || '', { list: 'deviceTopics', placeholder: 'Устройство/контрол', span: global ? 6 : 6 })}
+      ${fieldInput(`${path}.trigger_topic`, global ? 'Кнопка запуска' : 'Топик запуска', master.trigger_topic || '', { list: 'inputTopics', placeholder: 'Устройство/контрол', span: 6 })}
       ${global ? fieldInput(`${path}.delay_sec`, 'Задержка, сек', master.delay_sec || 0, { type: 'number', min: 0, span: 6 }) : ''}
     </div>
     ${masterOutputSection(`${path}.outputs`, master.outputs || [], global)}
@@ -199,11 +202,13 @@ function renderMasterCard(master, path, title, global = false, index = 0) {
 
 function renderMaster() {
   const m = state.config.master;
-  const global = m.global_master || defaults.master.global_master;
-  const zones = (m.local_masters || []).map((zone, index) => renderMasterCard(zone, `master.local_masters.${index}`, zone.name || `Зона ${index + 1}`, false, index)).join('');
-  return `<section class="form-card"><div class="list-heading"><div><h2>Мастер-выключатели</h2><p>Топики выходов выбираются из обнаруженных каналов. Их также можно ввести вручную.</p></div><button class="button-small" type="button" id="refreshOutputs">Обновить список</button></div>
-    ${renderMasterCard(global, 'master.global_master', 'Весь дом', true)}
-    <section class="list-section"><div class="list-heading"><div><h3>Локальные мастеры</h3><p>Каждая зона создаёт отдельное правило.</p></div><button class="button-small" type="button" id="addZone">＋ Зона</button></div>${zones || '<div class="empty-list">Локальных зон пока нет</div>'}</section>
+  const isLocal = m.mode === 'local';
+  const local = (m.local_masters || [])[0] || { name: '', trigger_topic: '', outputs: [] };
+  const activeMaster = isLocal ? local : (m.global_master || defaults.master.global_master);
+  const activePath = isLocal ? 'master.local_masters.0' : 'master.global_master';
+  return `<section class="form-card"><div class="list-heading"><div><h2>Мастер-выключатель</h2><p>Списки входов и выходов фильтруются. Нестандартные топики можно вписать вручную.</p></div><button class="button-small" type="button" id="refreshOutputs">Обновить списки</button></div>
+    <div class="field-grid">${fieldSelect('master.mode', 'Тип мастера', m.mode || 'global', [['global', 'Весь дом'], ['local', 'Локальная зона']], 6)}</div>
+    ${renderMasterCard(activeMaster, activePath, isLocal ? 'Локальная зона' : 'Весь дом', !isLocal)}
   </section>`;
 }
 
@@ -214,7 +219,7 @@ function renderWd14() {
       ${fieldInput('wd14.double_press_ms', 'Окно двойного нажатия, мс', d.double_press_ms, { type: 'number', min: 1, span: 6 })}
       ${fieldInput('wd14.long_press_ms', 'Время долгого удержания, мс', d.long_press_ms, { type: 'number', min: 1, span: 6 })}
     </div>
-    ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход')}
+    ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход', 'inputTopics', 'Название счётчика (необязательно)')}
   </section>`;
 }
 
@@ -322,7 +327,6 @@ function setMasterOutputMetadata(path) {
   const discovered = state.outputs.find(item => item.topic === topic);
   if (output) {
     output.kind = discovered ? discovered.kind : 'switch';
-    output.comment = discovered ? discovered.comment : '';
   }
 }
 
@@ -342,7 +346,7 @@ function handleFieldChange(target) {
 function addArrayRow(path) {
   const items = getPath(state.config, path);
   if (!Array.isArray(items)) return;
-  items.push({ topic: '', comment: '' });
+  items.push(path === 'wd14.inputs' ? { topic: '', comment: '' } : { topic: '' });
   renderBuilder();
   setStatus('Есть несохранённые изменения');
 }
@@ -358,7 +362,7 @@ function removeArrayRow(path, index) {
 async function refreshState() {
   const { body } = await api('/state');
   state.config = body.config || {};
-  state.devices = body.devices || [];
+  state.inputs = body.inputs || [];
   state.outputs = body.outputs || [];
   ensureConfig();
   renderMonitor(body.monitor || {});
@@ -382,7 +386,7 @@ form.addEventListener('input', event => {
 });
 form.addEventListener('change', event => {
   handleFieldChange(event.target);
-  if (event.target.dataset.path === 'relay.action') {
+  if (event.target.dataset.path === 'relay.action' || event.target.dataset.path === 'master.mode') {
     renderBuilder();
     setStatus('Есть несохранённые изменения');
   }
@@ -393,13 +397,12 @@ form.addEventListener('click', async event => {
   const addOutput = event.target.closest('[data-add-master-output]');
   const fillOutputs = event.target.closest('[data-fill-master-outputs]');
   const setEnabled = event.target.closest('[data-set-enabled]');
-  const removeZone = event.target.closest('[data-remove-zone]');
 
   if (addArray) return addArrayRow(addArray.dataset.addArray);
   if (removeArray) return removeArrayRow(removeArray.dataset.removeArray, Number(removeArray.dataset.index));
   if (addOutput) {
     const rows = getPath(state.config, addOutput.dataset.addMasterOutput);
-    if (Array.isArray(rows)) rows.push({ enabled: addOutput.dataset.enabledDefault === 'true', topic: '', kind: 'switch', comment: '' });
+    if (Array.isArray(rows)) rows.push({ enabled: addOutput.dataset.enabledDefault === 'true', topic: '', kind: 'switch' });
     renderBuilder();
     setStatus('Есть несохранённые изменения');
     return;
@@ -413,8 +416,7 @@ form.addEventListener('click', async event => {
           rows.push({
             enabled: fillOutputs.dataset.enabledDefault === 'true',
             topic: output.topic,
-            kind: output.kind,
-            comment: output.comment
+            kind: output.kind
           });
         }
       });
@@ -430,26 +432,16 @@ form.addEventListener('click', async event => {
     setStatus('Есть несохранённые изменения');
     return;
   }
-  if (removeZone) {
-    state.config.master.local_masters.splice(Number(removeZone.dataset.removeZone), 1);
-    renderBuilder();
-    setStatus('Есть несохранённые изменения');
-  }
 });
 
 form.addEventListener('click', async event => {
-  if (event.target.id === 'addZone') {
-    state.config.master.local_masters.push({ name: '', save_rule: false, select_all: false, deselect_all: false, trigger_topic: '', outputs: [] });
-    renderBuilder();
-    setStatus('Есть несохранённые изменения');
-  }
   if (event.target.id === 'refreshOutputs') {
     try {
       const { body } = await api('/state');
-      state.devices = body.devices || [];
+      state.inputs = body.inputs || [];
       state.outputs = body.outputs || [];
       refreshDatalists();
-      showToast(`Найдено выходов: ${state.outputs.length}`);
+      showToast(`Найдено входов: ${state.inputs.length}, выходов: ${state.outputs.length}`);
     } catch (error) {
       showToast(error.message, true);
     }
@@ -506,10 +498,39 @@ document.addEventListener('click', async event => {
   if (!copyButton) return;
   const topic = copyButton.dataset.copy;
   try {
-    await navigator.clipboard.writeText(topic);
+    let copied = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(topic);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      const textarea = document.createElement('textarea');
+      textarea.value = topic;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      textarea.style.top = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      copied = document.execCommand('copy');
+      textarea.remove();
+    }
+    if (!copied) {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(copyButton);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      showToast('Топик выделен — нажмите Ctrl+C');
+      return;
+    }
     showToast(`Скопировано: ${topic}`);
   } catch (_) {
-    showToast('Браузер не разрешил копирование', true);
+    showToast('Не удалось скопировать топик', true);
   }
 });
 

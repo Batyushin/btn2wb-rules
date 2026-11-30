@@ -26,7 +26,7 @@
         <button class="nav-item active" data-tab="relay" type="button"><span class="nav-icon">↔</span>Вход → выход</button>
         <button class="nav-item" data-tab="dimmer" type="button"><span class="nav-icon">◐</span>Диммер</button>
         <button class="nav-item" data-tab="master" type="button"><span class="nav-icon">⌂</span>Мастеры</button>
-        <button class="nav-item" data-tab="wd14" type="button"><span class="nav-icon">▦</span>WD-14</button>
+        <button class="nav-item" data-tab="wd14" type="button"><span class="nav-icon">▦</span>WBIO-DI-WD-14</button>
         <div class="nav-separator"></div>
         <button class="nav-item" data-tab="monitor" type="button"><span class="nav-icon">◉</span>Монитор входов</button>
         <p class="sidebar-note">Правило сохраняется в<br><code>/etc/wb-rules/</code></p>
@@ -92,10 +92,14 @@
             <button id="saveButton" class="button button-primary" type="button" disabled>Сохранить в wb-rules</button>
           </div>
         </footer>
+        <footer class="site-footer">
+          <p>Сценарии генерируются автоматически. Проверьте код и топики перед сохранением.</p>
+          <p>Дмитрий Батюшин · <a href="https://t.me/BlogReD" target="_blank" rel="noopener noreferrer">Заметки Красного</a> · <a href="https://t.me/red_ik" target="_blank" rel="noopener noreferrer">Личный Telegram</a></p>
+        </footer>
       </main>
     </div>
 
-    <datalist id="deviceTopics"></datalist>
+    <datalist id="inputTopics"></datalist>
     <datalist id="outputTopics"></datalist>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>

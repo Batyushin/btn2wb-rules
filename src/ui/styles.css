@@ -194,6 +194,10 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; }
 .action-message strong.status-error { color: var(--danger); }
 .action-message span { margin-top: 4px; color: var(--muted); font-size: 11px; }
 .action-buttons { display: flex; gap: 8px; }
+.site-footer { margin-top: 22px; padding: 15px 4px 4px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; line-height: 1.6; }
+.site-footer p { margin: 0 0 5px; }
+.site-footer a { color: var(--accent-dark); text-decoration: none; }
+.site-footer a:hover { text-decoration: underline; }
 .button { min-height: 41px; padding: 0 15px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; font-weight: 650; cursor: pointer; transition: background .15s, transform .15s; }
 .button:active { transform: translateY(1px); }
 .button:disabled { opacity: .46; cursor: default; transform: none; }

@@ -221,7 +221,7 @@ function collectDevicesFromTopic(device, control) {
   const discoveredTopic = {
     topic: fullTopic,
     title: `${deviceTitle} — ${controlTitle}`,
-    kind: ''
+    kind: isMonitoredInputTopic(device, control) ? 'input' : ''
   };
   discoveredTopics.set(fullTopic, discoveredTopic);
 
@@ -265,7 +265,7 @@ function safeComment(value) {
 function generateRelayRule(r) {
   const baseInput = resolveTopic(r.input_topic, r.input_select);
   const targets = (r.targets || [])
-    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select), comment: t.comment }))
+    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select) }))
     .filter(t => t.topic);
 
   if (!baseInput || targets.length === 0) return null;
@@ -300,17 +300,16 @@ function generateRelayRule(r) {
 
   const execBody = [];
   targets.forEach(t => {
-    const cmt = t.comment ? ` // ${safeComment(t.comment)}` : '';
     const topic = jsString(t.topic);
     if (r.action === 'toggle') {
-      execBody.push(`    dev[${topic}] = !dev[${topic}];${cmt}`);
+      execBody.push(`    dev[${topic}] = !dev[${topic}];`);
     } else if (r.action === 'on') {
-      execBody.push(`    dev[${topic}] = true;${cmt}`);
+      execBody.push(`    dev[${topic}] = true;`);
     } else if (r.action === 'off') {
-      execBody.push(`    dev[${topic}] = false;${cmt}`);
+      execBody.push(`    dev[${topic}] = false;`);
     } else if (r.action === 'pulse') {
       const pMs = Number(r.pulse_ms) || 500;
-      execBody.push(`    dev[${topic}] = true;${cmt}`);
+      execBody.push(`    dev[${topic}] = true;`);
       execBody.push(`    setTimeout(function () { dev[${topic}] = false; }, ${pMs});`);
     }
   });
@@ -333,7 +332,7 @@ function generateRelayRule(r) {
 function generateDimmerRule(d) {
   const baseInput = resolveTopic(d.input_base_topic, d.input_select);
   const targets = (d.targets || [])
-    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select), comment: t.comment }))
+    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select) }))
     .filter(t => t.topic);
 
   if (!baseInput || targets.length === 0) return null;
@@ -455,8 +454,7 @@ function generateMasterRule(masterObj, isGlobal, index) {
   lines.push(`function ${zoneName}_turnOffAll() {`);
   outputs.forEach(o => {
     const val = o.kind === 'dimmer_0' ? '0' : 'false';
-    const cmt = o.comment ? ` // ${safeComment(o.comment)}` : '';
-    lines.push(`  dev[${jsString(o.topic.trim())}] = ${val};${cmt}`);
+    lines.push(`  dev[${jsString(o.topic.trim())}] = ${val};`);
   });
   lines.push(`}\n`);
 
@@ -592,12 +590,19 @@ function collectGeneratedRules(cfg) {
     if (rule) rules.push(rule);
   }
   if (cfg.master) {
-    if (cfg.master.global_master) {
+    if (cfg.master.mode === 'global') {
       const rule = generateMasterRule(cfg.master.global_master, true, 0);
       if (rule) rules.push(rule);
-    }
-    if (Array.isArray(cfg.master.local_masters)) {
-      cfg.master.local_masters.forEach((master, index) => {
+    } else if (cfg.master.mode === 'local') {
+      const rule = generateMasterRule((cfg.master.local_masters || [])[0], false, 0);
+      if (rule) rules.push(rule);
+    } else if (cfg.master.global_master || Array.isArray(cfg.master.local_masters)) {
+      // Read older saved configurations until they are converted by the new interface.
+      if (cfg.master.global_master) {
+        const rule = generateMasterRule(cfg.master.global_master, true, 0);
+        if (rule) rules.push(rule);
+      }
+      (cfg.master.local_masters || []).forEach((master, index) => {
         const rule = generateMasterRule(master, false, index);
         if (rule) rules.push(rule);
       });
@@ -762,14 +767,13 @@ function getRuleFiles(tab, data) {
   }
   if (tab === 'master') {
     const rules = [];
-    if (data.global_master) {
+    if (data.mode === 'local') {
+      const localRule = generateMasterRule((data.local_masters || [])[0], false, 0);
+      if (localRule) rules.push(localRule);
+    } else {
       const globalRule = generateMasterRule(data.global_master, true, 0);
       if (globalRule) rules.push(globalRule);
     }
-    (data.local_masters || []).forEach((master, index) => {
-      const localRule = generateMasterRule(master, false, index);
-      if (localRule) rules.push(localRule);
-    });
     return rules;
   }
   return [];
@@ -789,7 +793,9 @@ function validateBuilderTopics(tab, data) {
   } else if (tab === 'wd14') {
     (data.inputs || []).forEach(input => addTopic(input.topic));
   } else if (tab === 'master') {
-    const masters = [data.global_master, ...(data.local_masters || [])].filter(Boolean);
+    const masters = data.mode === 'local'
+      ? [(data.local_masters || [])[0]].filter(Boolean)
+      : [data.global_master].filter(Boolean);
     masters.forEach(master => {
       addTopic(master.trigger_topic);
       (master.outputs || []).forEach(output => addTopic(output.topic));
@@ -827,7 +833,7 @@ function getDefaultBuilder(tab) {
       targets: []
     },
     master: {
-      discover_outputs: false,
+      mode: 'global',
       global_master: {
         save_rule: false,
         clear_only: false,
@@ -837,7 +843,14 @@ function getDefaultBuilder(tab) {
         delay_sec: 0,
         outputs: []
       },
-      local_masters: []
+      local_masters: [{
+        name: '',
+        save_rule: false,
+        select_all: false,
+        deselect_all: false,
+        trigger_topic: '',
+        outputs: []
+      }]
     },
     wd14: {
       save_rule: false,
@@ -926,7 +939,7 @@ async function handleUiRequest(req, res) {
       if (!cfg) return sendJson(res, 500, { error: 'Не удалось прочитать конфигурацию конструктора.' });
       return sendJson(res, 200, {
         config: cfg,
-        devices: Array.from(discoveredTopics.values()).sort((a, b) => a.topic.localeCompare(b.topic)),
+        inputs: Array.from(discoveredTopics.values()).filter(item => item.kind === 'input').sort((a, b) => a.topic.localeCompare(b.topic)),
         outputs: Array.from(discoveredOutputs.values()).sort((a, b) => a.topic.localeCompare(b.topic)),
         monitor: getMonitorState()
       });
