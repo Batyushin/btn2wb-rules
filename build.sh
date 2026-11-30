@@ -16,14 +16,11 @@ mkdir -p "${BUILD_DIR}/DEBIAN"
 mkdir -p "${BUILD_DIR}/usr/lib/${PKG_NAME}"
 mkdir -p "${BUILD_DIR}/etc"
 mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d"
-mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas"
 mkdir -p "${BUILD_DIR}/usr/lib/systemd/system"
 
 cp -r src/* "${BUILD_DIR}/usr/lib/${PKG_NAME}/"
 cp config/btn2wb-rules.conf "${BUILD_DIR}/etc/btn2wb-rules.conf"
-cp config/btn2wb-native-logic.conf "${BUILD_DIR}/etc/btn2wb-native-logic.conf"
 cp config/btn2wb-rules.gate.json "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d/btn2wb-rules.json"
-cp config/btn2wb-native-logic.schema.json "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas/btn2wb-native-logic.schema.json"
 cp systemd/btn2wb-rules.service "${BUILD_DIR}/usr/lib/systemd/system/btn2wb-rules.service"
 
 cat <<EOF > "${BUILD_DIR}/DEBIAN/control"
@@ -42,7 +39,6 @@ EOF
 
 cat <<EOF > "${BUILD_DIR}/DEBIAN/conffiles"
 /etc/btn2wb-rules.conf
-/etc/btn2wb-native-logic.conf
 EOF
 
 cat <<'EOF' > "${BUILD_DIR}/DEBIAN/preinst"
@@ -53,6 +49,12 @@ migration_config_path=/var/lib/btn2wb-rules/legacy-ui-config.json
 if [ -f "$legacy_config_path" ] && [ ! -f "$migration_config_path" ]; then
   mkdir -p /var/lib/btn2wb-rules
   cp -p "$legacy_config_path" "$migration_config_path"
+fi
+native_config_path=/var/lib/btn2wb-rules/native-logic-ui.json
+if [ -f /etc/btn2wb-native-logic.conf ] && [ ! -f "$native_config_path" ]; then
+  mkdir -p /var/lib/btn2wb-rules
+  cp -p /etc/btn2wb-native-logic.conf "$native_config_path"
+  chmod 600 "$native_config_path"
 fi
 exit 0
 EOF
@@ -69,6 +71,13 @@ if [ -f "$legacy_config_path" ] && node -e 'const c=JSON.parse(require("fs").rea
   rm -f "$legacy_config_path"
 fi
 rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json
+mkdir -p /var/lib/btn2wb-rules
+if [ -f /etc/btn2wb-native-logic.conf ] && [ ! -f /var/lib/btn2wb-rules/native-logic-ui.json ]; then
+  cp -p /etc/btn2wb-native-logic.conf /var/lib/btn2wb-rules/native-logic-ui.json
+  chmod 600 /var/lib/btn2wb-rules/native-logic-ui.json
+fi
+rm -f /etc/btn2wb-native-logic.conf
+rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-native-logic.schema.json
 systemctl daemon-reload
 systemctl enable btn2wb-rules.service
 systemctl restart btn2wb-rules.service
@@ -98,8 +107,10 @@ wb-homeui-gates apply >/dev/null 2>&1 || true
 if [ "$1" = "purge" ]; then
   rm -f /etc/btn2wb-rules.conf
   rm -f /etc/btn2wb-native-logic.conf
+  rm -f /var/lib/btn2wb-rules/native-logic-ui.json
   rm -f /var/lib/btn2wb-rules/native-logic-pending.json
   rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json
+  rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-native-logic.schema.json
 fi
 exit 0
 EOF

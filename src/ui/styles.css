@@ -415,10 +415,8 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
 .native-plan-preview { max-height: 420px; margin-top: 0; margin-bottom: 14px; padding: 14px; overflow: auto; border: 1px solid var(--field-line); border-radius: var(--radius); color: var(--ink); background: var(--row-surface); font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
 .native-warning { margin-bottom: 16px; padding: 12px 14px; border-left: 3px solid var(--danger); color: var(--ink); background: var(--danger-soft); font-size: 13px; line-height: 1.55; }
 .native-confirmations { display: flex; flex-direction: column; gap: 12px; }
-.native-confirmations > label:not(.native-phrase) { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); font-size: 13px; line-height: 1.5; cursor: pointer; }
+.native-confirmations > label { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); font-size: 13px; line-height: 1.5; cursor: pointer; }
 .native-confirmations input { margin-top: 1px; }
-.native-phrase { display: flex; flex-direction: column; gap: 8px; color: var(--ink); font-size: 13px; font-weight: 600; }
-.native-phrase input { width: min(100%, 430px); height: 38px; padding: 0 11px; border: 1px solid var(--field-line); border-radius: var(--radius); color: var(--ink); background: var(--field); font: inherit; }
 .native-plan-actions { justify-content: flex-end; margin-bottom: 18px; }
 .monitor-card { padding: 0 16px 16px; min-height: 220px; }
 .panel-heading { margin: 0 -16px 16px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; background: var(--card-header); }

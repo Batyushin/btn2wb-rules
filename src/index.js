@@ -6,11 +6,11 @@ const http = require('http');
 const mqtt = require('mqtt');
 
 const CONFIG_PATH = '/etc/btn2wb-rules.conf';
-const NATIVE_CONFIG_PATH = '/etc/btn2wb-native-logic.conf';
+const NATIVE_CONFIG_PATH = '/var/lib/btn2wb-rules/native-logic-ui.json';
+const LEGACY_NATIVE_CONFIG_PATH = '/etc/btn2wb-native-logic.conf';
 const SERIAL_CONFIG_PATH = '/etc/wb-mqtt-serial.conf';
 const NATIVE_PENDING_PATH = '/var/lib/btn2wb-rules/native-logic-pending.json';
 const NATIVE_BACKUP_DIR = '/var/backups/btn2wb-rules';
-const NATIVE_CONFIRMATION_PHRASE = 'ЗАПИСАТЬ ШТАТНУЮ ЛОГИКУ';
 const RULES_DIR = '/etc/wb-rules';
 const MQTT_URL = 'mqtt://localhost:1883';
 const UI_DIR = path.join(__dirname, 'ui');
@@ -86,7 +86,6 @@ function nativeLogicDefaults() {
     confirm_existing_logic: false,
     confirm_mapping: false,
     confirm_button_inputs: false,
-    confirmation_phrase: '',
     apply_plan: false,
     cancel_plan: false,
     last_backup: ''
@@ -96,7 +95,9 @@ function nativeLogicDefaults() {
 function loadNativeLogicConfig() {
   try {
     if (fs.existsSync(NATIVE_CONFIG_PATH)) {
-      return Object.assign(nativeLogicDefaults(), JSON.parse(fs.readFileSync(NATIVE_CONFIG_PATH, 'utf8')));
+      const config = Object.assign(nativeLogicDefaults(), JSON.parse(fs.readFileSync(NATIVE_CONFIG_PATH, 'utf8')));
+      delete config.confirmation_phrase;
+      return config;
     }
   } catch (e) {
     console.error('[NATIVE] Ошибка чтения настроек страницы:', e.message);
@@ -107,6 +108,8 @@ function loadNativeLogicConfig() {
 function saveNativeLogicConfig(cfg) {
   try {
     isWritingNativeConfig = true;
+    fs.mkdirSync(path.dirname(NATIVE_CONFIG_PATH), { recursive: true, mode: 0o700 });
+    delete cfg.confirmation_phrase;
     fs.writeFileSync(NATIVE_CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
   } catch (e) {
     console.error('[NATIVE] Ошибка записи настроек страницы:', e.message);
@@ -337,10 +340,6 @@ function applyNativePlan(cfg) {
   if (!cfg.confirm_existing_logic || !cfg.confirm_mapping || !cfg.confirm_button_inputs) {
     throw new Error('Для записи подтвердите все предупреждения и проверьте план.');
   }
-  if (String(cfg.confirmation_phrase || '').trim() !== NATIVE_CONFIRMATION_PHRASE) {
-    throw new Error(`Введите точную фразу: ${NATIVE_CONFIRMATION_PHRASE}`);
-  }
-
   const plan = loadNativePending();
   if (!plan || !Array.isArray(plan.modules) || plan.modules.length === 0) {
     throw new Error('Подготовленного плана нет. Сначала подготовьте его заново.');
@@ -392,7 +391,6 @@ function applyNativePlan(cfg) {
   cfg.confirm_existing_logic = false;
   cfg.confirm_mapping = false;
   cfg.confirm_button_inputs = false;
-  cfg.confirmation_phrase = '';
 }
 
 function processNativeLogicActions() {
@@ -406,7 +404,6 @@ function processNativeLogicActions() {
     cfg.confirm_existing_logic = false;
     cfg.confirm_mapping = false;
     cfg.confirm_button_inputs = false;
-    cfg.confirmation_phrase = '';
     cfg.plan_preview = 'План отменён. Чтобы продолжить, подготовьте новый план.';
     cfg.status = 'Подготовленный план отменён; физические модули не менялись.';
     clearNativePending();
@@ -416,7 +413,6 @@ function processNativeLogicActions() {
     cfg.confirm_existing_logic = false;
     cfg.confirm_mapping = false;
     cfg.confirm_button_inputs = false;
-    cfg.confirmation_phrase = '';
     cfg.plan_preview = 'Список обновлён. Выберите модули и подготовьте новый план.';
     clearNativePending();
     try {
@@ -433,7 +429,6 @@ function processNativeLogicActions() {
     cfg.confirm_existing_logic = false;
     cfg.confirm_mapping = false;
     cfg.confirm_button_inputs = false;
-    cfg.confirmation_phrase = '';
     clearNativePending();
     try {
       prepareNativePlan(cfg);
@@ -450,7 +445,6 @@ function processNativeLogicActions() {
       cfg.confirm_existing_logic = false;
       cfg.confirm_mapping = false;
       cfg.confirm_button_inputs = false;
-      cfg.confirmation_phrase = '';
       cfg.status = `Запись отменена: ${e.message}`;
     }
     changed = true;
@@ -1671,7 +1665,6 @@ async function handleUiRequest(req, res) {
           cfg.confirm_existing_logic = body.confirm_existing_logic === true;
           cfg.confirm_mapping = body.confirm_mapping === true;
           cfg.confirm_button_inputs = body.confirm_button_inputs === true;
-          cfg.confirmation_phrase = String(body.confirmation_phrase || '');
           cfg.apply_plan = true;
         }
         if (!saveNativeLogicConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить запрос настройки.' });
@@ -1870,6 +1863,16 @@ if (fs.existsSync(configDirectory)) {
   });
 }
 
+try {
+  fs.mkdirSync(path.dirname(NATIVE_CONFIG_PATH), { recursive: true, mode: 0o700 });
+  if (!fs.existsSync(NATIVE_CONFIG_PATH) && fs.existsSync(LEGACY_NATIVE_CONFIG_PATH)) {
+    fs.copyFileSync(LEGACY_NATIVE_CONFIG_PATH, NATIVE_CONFIG_PATH);
+    fs.chmodSync(NATIVE_CONFIG_PATH, 0o600);
+  }
+  if (fs.existsSync(LEGACY_NATIVE_CONFIG_PATH)) fs.unlinkSync(LEGACY_NATIVE_CONFIG_PATH);
+} catch (e) {
+  console.error('[NATIVE] Не удалось перенести старые настройки:', e.message);
+}
 ensureNativeLogicConfig();
 processNativeLogicActions();
 

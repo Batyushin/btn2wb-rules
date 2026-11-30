@@ -582,17 +582,15 @@ function renderNativeLogic() {
   const confirmLogic = document.getElementById('nativeConfirmLogic');
   const confirmMapping = document.getElementById('nativeConfirmMapping');
   const confirmButtons = document.getElementById('nativeConfirmButtons');
-  const phrase = document.getElementById('nativeConfirmationPhrase');
   if (!state.nativePlanReady) {
     confirmLogic.checked = false;
     confirmMapping.checked = false;
     confirmButtons.checked = false;
-    phrase.value = '';
   }
-  const confirmed = confirmLogic.checked && confirmMapping.checked && confirmButtons.checked && phrase.value.trim() === 'ЗАПИСАТЬ ШТАТНУЮ ЛОГИКУ';
+  const confirmed = confirmLogic.checked && confirmMapping.checked && confirmButtons.checked;
   document.getElementById('nativeApplyButton').disabled = !state.nativePlanReady || !confirmed || state.nativeBusy;
   document.getElementById('nativeCancelButton').disabled = state.nativeBusy;
-  [confirmLogic, confirmMapping, confirmButtons, phrase].forEach(input => { input.disabled = state.nativeBusy || !state.nativePlanReady; });
+  [confirmLogic, confirmMapping, confirmButtons].forEach(input => { input.disabled = state.nativeBusy || !state.nativePlanReady; });
 }
 
 async function refreshNativeLogic() {
@@ -645,15 +643,12 @@ document.getElementById('nativeRefreshButton').addEventListener('click', () => r
 document.getElementById('nativePrepareButton').addEventListener('click', () => runNativeAction('prepare'));
 document.getElementById('nativeCancelButton').addEventListener('click', () => runNativeAction('cancel'));
 document.getElementById('nativeApplyButton').addEventListener('click', async () => {
-  if (!window.confirm('Последнее подтверждение: записать изменения в конфигурацию физических модулей и перезапустить wb-mqtt-serial?')) return;
   await runNativeAction('apply', {
     confirm_existing_logic: document.getElementById('nativeConfirmLogic').checked,
     confirm_mapping: document.getElementById('nativeConfirmMapping').checked,
-    confirm_button_inputs: document.getElementById('nativeConfirmButtons').checked,
-    confirmation_phrase: document.getElementById('nativeConfirmationPhrase').value
+    confirm_button_inputs: document.getElementById('nativeConfirmButtons').checked
   });
 });
-document.getElementById('nativePlanPanel').addEventListener('input', renderNativeLogic);
 document.getElementById('nativePlanPanel').addEventListener('change', renderNativeLogic);
 
 form.addEventListener('input', event => {
