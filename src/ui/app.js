@@ -105,10 +105,25 @@ function deviceOptions(list) {
   return list.map(item => `<option value="${escapeHtml(item.topic)}" label="${escapeHtml(item.title || item.topic)}"></option>`).join('');
 }
 
+function inputTopicLabel(item) {
+  const controlTopic = String(item.topic || '').split('/').slice(1).join('/');
+  const title = String(item.title || '');
+  const controlTitle = title.includes(' — ') ? title.split(' — ').slice(1).join(' — ') : title;
+  return `${controlTopic} ${controlTitle}`;
+}
+
+function isMotionInput(item) {
+  return /(?:presence|motion)/i.test(inputTopicLabel(item));
+}
+
+function isIlluminanceInput(item) {
+  return /(?:illuminance|illumination|lux|light.?level|освещ)/i.test(inputTopicLabel(item));
+}
+
 function refreshDatalists() {
-  document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs);
-  document.getElementById('motionTopics').innerHTML = deviceOptions(state.inputs.filter(item => /(?:presence|motion)/i.test(`${item.topic} ${item.title || ''}`)));
-  document.getElementById('illuminanceTopics').innerHTML = deviceOptions(state.inputs.filter(item => /(?:illuminance|illumination|lux|light.?level|освещ)/i.test(`${item.topic} ${item.title || ''}`)));
+  document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs.filter(item => !isMotionInput(item) && !isIlluminanceInput(item)));
+  document.getElementById('motionTopics').innerHTML = deviceOptions(state.inputs.filter(isMotionInput));
+  document.getElementById('illuminanceTopics').innerHTML = deviceOptions(state.inputs.filter(isIlluminanceInput));
   document.getElementById('discreteInputTopics').innerHTML = deviceOptions(state.discreteInputs);
   document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
 }
