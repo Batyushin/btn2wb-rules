@@ -106,6 +106,10 @@ function migrateLegacyTopicFields() {
   if (cfg.dimmer) {
     changed = migrateLegacyTopicField(cfg.dimmer, 'input_base_topic', 'input_select') || changed;
     migrateTargets(cfg.dimmer.targets);
+    if (Object.prototype.hasOwnProperty.call(cfg.dimmer, 'dim_input_topic')) {
+      delete cfg.dimmer.dim_input_topic;
+      changed = true;
+    }
   }
 
   if (cfg.master) {
@@ -143,6 +147,7 @@ function refreshDiscoveredOutputComments() {
     const deviceTitle = deviceTitles.get(device) || device;
     const controlTitle = controlTitles.get(topic) || control;
     item.title = `${deviceTitle} — ${controlTitle}`;
+    item.kind = isInputFilterTopic(device, control, controlTitle) ? 'input' : '';
   }
 
   for (const [topic, item] of discoveredOutputs.entries()) {
@@ -215,6 +220,12 @@ function isMonitoredInputTopic(device, control) {
   return false;
 }
 
+function isInputFilterTopic(device, control, title = '') {
+  if (isMonitoredInputTopic(device, control)) return true;
+  if (device === 'btn2wb_monitor' || device.startsWith('btn2wb_')) return false;
+  return /(?:presence|motion|illuminance|illumination|lux|light.?level|освещ)/i.test(`${control} ${title}`);
+}
+
 function isDiscreteInputTopic(device, control) {
   return device === 'wb-gpio' && /^(?:A\d+_IN|EXT\d+_IN\d+)$/.test(control);
 }
@@ -227,7 +238,7 @@ function collectDevicesFromTopic(device, control) {
   const discoveredTopic = {
     topic: fullTopic,
     title: `${deviceTitle} — ${controlTitle}`,
-    kind: isMonitoredInputTopic(device, control) ? 'input' : ''
+    kind: isInputFilterTopic(device, control, controlTitle) ? 'input' : ''
   };
   discoveredTopics.set(fullTopic, discoveredTopic);
 
@@ -347,9 +358,7 @@ function generateDimmerRule(d) {
     ? sanitizeName(d.custom_filename)
     : 'btn2wb_dim_' + sanitizeName(baseInput);
   const toggleTopic = baseInput + (d.toggle_event === 'double' ? ' Double Press Counter' : ' Single Press Counter');
-  const dimTopic = d.dim_input_topic && d.dim_input_topic.trim()
-    ? d.dim_input_topic.trim()
-    : baseInput + (d.dim_event === 'shortlong' ? ' Shortlong Press Counter' : ' Long Press Counter');
+  const dimTopic = baseInput + (d.dim_event === 'shortlong' ? ' Shortlong Press Counter' : ' Long Press Counter');
   const step = Number(d.step_percent) || (isDali ? 5 : 2);
   const interval = Number(d.tick_ms) || (isDali ? 60 : 50);
   const lines = ['// WB: Rules Диммирование ' + (isDali ? 'группы Arlight' : 'канала WB-LED'), '// Вход: ' + safeComment(baseInput)];
@@ -851,7 +860,6 @@ function processConfigActions() {
         cfg.dimmer.save_and_clear = false;
         cfg.dimmer.custom_filename = '';
         cfg.dimmer.input_base_topic = '';
-        cfg.dimmer.dim_input_topic = '';
         cfg.dimmer.targets = [];
       }
       modified = true;
@@ -1015,7 +1023,6 @@ function validateBuilderTopics(tab, data) {
     (data.targets || []).forEach(target => addTopic(target.topic));
   } else if (tab === 'dimmer') {
     addTopic(data.input_base_topic);
-    if (data.dim_event !== 'none') addTopic(data.dim_input_topic);
     (data.targets || []).forEach(target => addTopic(target.topic));
   } else if (tab === 'wd14') {
     (data.inputs || []).forEach(input => addTopic(input.topic));
@@ -1064,7 +1071,6 @@ function getDefaultBuilder(tab) {
       save_and_clear: false,
       custom_filename: '',
       input_base_topic: '',
-      dim_input_topic: '',
       toggle_event: 'single',
       dim_event: 'long',
       dimmer_type: 'wb_led',

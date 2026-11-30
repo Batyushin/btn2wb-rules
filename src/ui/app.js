@@ -3,7 +3,7 @@ const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], tab: 'r
 
 const defaults = {
   relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
-  dimmer: { custom_filename: '', input_base_topic: '', dim_input_topic: '', toggle_event: 'single', dim_event: 'long', dimmer_type: 'wb_led', step_percent: 2, tick_ms: 50, targets: [] },
+  dimmer: { custom_filename: '', input_base_topic: '', toggle_event: 'single', dim_event: 'long', dimmer_type: 'wb_led', step_percent: 2, tick_ms: 50, targets: [] },
   master: { mode: 'global', global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [{ name: '', trigger_topic: '', outputs: [] }] },
   wd14: { custom_filename: '', double_press_ms: 300, long_press_ms: 800, inputs: [] },
   dali3: { custom_filename: '', step: 3, tick_ms: 100, mappings: [] },
@@ -109,16 +109,6 @@ function refreshDatalists() {
   document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs);
   document.getElementById('discreteInputTopics').innerHTML = deviceOptions(state.discreteInputs);
   document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
-  const dimmerInputBases = state.inputs.slice();
-  const selectedDimmerInput = state.config.dimmer && state.config.dimmer.input_base_topic;
-  if (selectedDimmerInput && !dimmerInputBases.some(item => item.topic === selectedDimmerInput)) {
-    dimmerInputBases.push({ topic: selectedDimmerInput, title: selectedDimmerInput });
-  }
-  const dimmerEventTopics = dimmerInputBases.flatMap(item => [
-    { topic: item.topic + ' Long Press Counter', title: (item.title || item.topic) + ' — Долгое нажатие' },
-    { topic: item.topic + ' Shortlong Press Counter', title: (item.title || item.topic) + ' — Короткое + длинное' }
-  ]);
-  document.getElementById('dimmerEventTopics').innerHTML = deviceOptions(dimmerEventTopics);
 }
 
 function suggestedDimTopic(baseTopic, eventType) {
@@ -193,7 +183,7 @@ function renderDimmer() {
       ${fieldSelect('dimmer.toggle_event', 'Событие включения', d.toggle_event, [['single', 'Одиночное нажатие'], ['double', 'Двойное нажатие'], ['none', 'Не использовать']], 6)}
       ${fieldSelect('dimmer.dim_event', 'Событие диммирования', d.dim_event, [['long', 'Долгое удержание'], ['shortlong', 'Короткое + длинное'], ['none', 'Не использовать']], 6)}
       <label class="field span-6"><span>Топик переключения</span><input type="text" value="${escapeHtml(suggestedToggleTopic(d.input_base_topic, d.toggle_event))}" readonly></label>
-      ${fieldInput('dimmer.dim_input_topic', 'Топик для диммирования', d.dim_input_topic || suggestedDimTopic(d.input_base_topic, d.dim_event), { list: 'dimmerEventTopics', placeholder: 'Выберите долгое нажатие или введите топик', span: 6 })}
+      <label class="field span-6"><span>Топик диммирования</span><input type="text" value="${escapeHtml(suggestedDimTopic(d.input_base_topic, d.dim_event))}" readonly></label>
       ${fieldInput('dimmer.step_percent', 'Шаг изменения за тик', d.step_percent, { type: 'number', min: 1, max: 100, span: 6 })}
       ${fieldInput('dimmer.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
     </div>
@@ -430,7 +420,6 @@ function setMasterOutputMetadata(path) {
 function handleFieldChange(target) {
   const path = target.dataset.path;
   if (!path) return;
-  const previousValue = getPath(state.config, path);
   let value;
   if (target.type === 'checkbox') value = target.checked;
   else if (target.type === 'number') value = target.value === '' ? 0 : Number(target.value);
@@ -444,19 +433,6 @@ function handleFieldChange(target) {
     } else {
       if (Number(dimmer.step_percent) === 5) dimmer.step_percent = 2;
       if (Number(dimmer.tick_ms) === 60) dimmer.tick_ms = 50;
-    }
-  }
-  if (path === 'dimmer.input_base_topic') {
-    const currentDimTopic = state.config.dimmer.dim_input_topic || '';
-    const oldSuggestion = suggestedDimTopic(previousValue, state.config.dimmer.dim_event);
-    if (!currentDimTopic || currentDimTopic === oldSuggestion) {
-      state.config.dimmer.dim_input_topic = suggestedDimTopic(value, state.config.dimmer.dim_event);
-    }
-  } else if (path === 'dimmer.dim_event') {
-    const currentDimTopic = state.config.dimmer.dim_input_topic || '';
-    const oldSuggestion = suggestedDimTopic(state.config.dimmer.input_base_topic, previousValue);
-    if (!currentDimTopic || currentDimTopic === oldSuggestion) {
-      state.config.dimmer.dim_input_topic = suggestedDimTopic(state.config.dimmer.input_base_topic, value);
     }
   }
   setMasterOutputMetadata(path);
