@@ -112,6 +112,11 @@ function migrateLegacyTopicFields() {
     }
   }
 
+  if (cfg.motion && Object.prototype.hasOwnProperty.call(cfg.motion, 'brightness_topic')) {
+    delete cfg.motion.brightness_topic;
+    changed = true;
+  }
+
   if (cfg.master) {
     changed = migrateLegacyTopicField(cfg.master.global_master, 'trigger_topic', 'trigger_select') || changed;
     if (Array.isArray(cfg.master.local_masters)) {
@@ -561,9 +566,7 @@ function generateMotionRule(data) {
   const filename = data.custom_filename && data.custom_filename.trim()
     ? sanitizeName(data.custom_filename)
     : 'btn2wb_motion_' + sanitizeName(presenceTopic);
-  const brightnessTopic = data.brightness_topic && data.brightness_topic.trim()
-    ? data.brightness_topic.trim()
-    : switchTopic + ' Brightness';
+  const brightnessTopic = switchTopic + ' Brightness';
   const illuminanceTopic = resolveTopic(data.illuminance_topic);
   const illuminanceThreshold = Math.max(0, Number(data.illuminance_threshold ?? 100) || 0);
   const timeoutMs = Number(data.timeout_ms) || 5000;
@@ -1046,7 +1049,6 @@ function validateBuilderTopics(tab, data) {
   } else if (tab === 'motion') {
     addTopic(data.presence_topic);
     addTopic(data.switch_topic);
-    addTopic(data.brightness_topic);
     addTopic(data.illuminance_topic);
   } else if (tab === 'master') {
     const masters = data.mode === 'local'
@@ -1100,7 +1102,6 @@ function getDefaultBuilder(tab) {
       custom_filename: '',
       presence_topic: '',
       switch_topic: '',
-      brightness_topic: '',
       illuminance_topic: '',
       illuminance_threshold: 100,
       brightness: 100,

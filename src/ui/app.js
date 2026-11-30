@@ -7,7 +7,7 @@ const defaults = {
   master: { mode: 'global', global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [{ name: '', trigger_topic: '', outputs: [] }] },
   wd14: { custom_filename: '', double_press_ms: 300, long_press_ms: 800, inputs: [] },
   dali3: { custom_filename: '', step: 3, tick_ms: 100, mappings: [] },
-  motion: { custom_filename: '', presence_topic: '', switch_topic: '', brightness_topic: '', illuminance_topic: '', illuminance_threshold: 100, brightness: 100, timeout_ms: 5000 },
+  motion: { custom_filename: '', presence_topic: '', switch_topic: '', illuminance_topic: '', illuminance_threshold: 100, brightness: 100, timeout_ms: 5000 },
   custom: { custom_filename: '', code: '' }
 };
 
@@ -283,7 +283,6 @@ function renderMotion() {
       ${fieldInput('motion.custom_filename', 'Имя файла правила (необязательно)', d.custom_filename, { placeholder: 'btn2wb_motion', span: 12 })}
       ${fieldInput('motion.presence_topic', 'Топик датчика движения', d.presence_topic, { list: 'motionTopics', placeholder: 'Устройство/контрол', span: 6 })}
       ${fieldInput('motion.switch_topic', 'Выход света', d.switch_topic, { list: 'outputTopics', placeholder: 'Устройство/контрол', span: 6 })}
-      ${fieldInput('motion.brightness_topic', 'Топик яркости (необязательно)', d.brightness_topic, { list: 'outputTopics', placeholder: 'По умолчанию: выход + Brightness', span: 6 })}
       ${fieldInput('motion.illuminance_topic', 'Топик освещённости (необязательно)', d.illuminance_topic, { list: 'illuminanceTopics', placeholder: 'Например, wb-msw-v3_17/Illuminance', span: 6 })}
       ${fieldInput('motion.illuminance_threshold', 'Порог включения, люкс', d.illuminance_threshold, { type: 'number', min: 0, span: 3 })}
       ${fieldInput('motion.brightness', 'Яркость при движении, %', d.brightness, { type: 'number', min: 1, max: 100, span: 3 })}
