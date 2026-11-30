@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="1.0.5"
+PKG_VER="1.0.6"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
