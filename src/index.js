@@ -1198,4 +1198,4 @@ if (fs.existsSync(path.dirname(NATIVE_CONFIG_PATH))) {
   });
 }
 
-console.log('[SERVICE] Сервис btn2wb-rules v2.0.22 запущен');
+console.log('[SERVICE] Сервис btn2wb-rules v2.1.0 запущен');

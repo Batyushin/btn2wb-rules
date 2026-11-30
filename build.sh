@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="2.0.22"
+PKG_VER="2.1.0"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
@@ -36,7 +36,7 @@ Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Description: Visual constructor of native wb-rules scripts for Wiren Board
  Generates standalone /etc/wb-rules/*.js files for relays, wb-led/DALI dimmers,
  global/local master switches, and WD-14 virtual press counters. Includes a
- guarded local mapping-matrix setup page for WB-MR6C relay modules.
+ working confirmation-guarded mapping-matrix setup page for WB-MR6C relay modules.
 EOF
 
 cat <<EOF > "${BUILD_DIR}/DEBIAN/conffiles"
