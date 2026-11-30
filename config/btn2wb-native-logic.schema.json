@@ -1,0 +1,145 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "type": "object",
+  "title": "Штатная логика модулей",
+  "description": "Связь входов с реле внутри одного WB-MR6C через mapping-матрицу для кнопок. Список берётся из /etc/wb-mqtt-serial.conf и сам по себе не подтверждает доступность устройства на шине. При применении режим всех шести физических входов станет кнопочным; подключайте сюда кнопки без фиксации.",
+  "configFile": {
+    "path": "/etc/btn2wb-native-logic.conf",
+    "needReload": true
+  },
+  "options": {
+    "disable_collapse": true
+  },
+  "properties": {
+    "status": {
+      "type": "string",
+      "title": "Состояние",
+      "readonly": true,
+      "propertyOrder": 10
+    },
+    "inventory_refresh": {
+      "type": "boolean",
+      "format": "checkbox",
+      "title": "Обновить список устройств из wb-mqtt-serial.conf",
+      "default": false,
+      "propertyOrder": 20
+    },
+    "devices": {
+      "type": "array",
+      "format": "table",
+      "title": "Модули WB-MR6C",
+      "description": "Отметьте только те модули, где нужно заменить текущую штатную логику. Будут связаны IN1→K1, IN2→K2 и далее до шести каналов.",
+      "propertyOrder": 30,
+      "options": {
+        "disable_array_add": true,
+        "disable_array_delete": true,
+        "disable_array_reorder": true
+      },
+      "items": {
+        "type": "object",
+        "properties": {
+          "selected": {
+            "type": "boolean",
+            "format": "checkbox",
+            "title": "Настроить",
+            "default": false
+          },
+          "device_type": {
+            "type": "string",
+            "title": "Модель",
+            "readonly": true
+          },
+          "slave_id": {
+            "type": "string",
+            "title": "Адрес",
+            "readonly": true
+          },
+          "port_label": {
+            "type": "string",
+            "title": "Порт",
+            "readonly": true
+          },
+          "device_key": {
+            "type": "string",
+            "title": "Идентификатор записи",
+            "readonly": true
+          }
+        }
+      }
+    },
+    "unsupported_summary": {
+      "type": "string",
+      "format": "textarea",
+      "title": "Отдельные входы WB-M1W2",
+      "description": "Например, входы WB-M1W2 нельзя назначить на реле отдельного WB-MR6C через локальную матрицу MR6C.",
+      "readonly": true,
+      "propertyOrder": 40
+    },
+    "prepare_plan": {
+      "type": "boolean",
+      "format": "checkbox",
+      "title": "Шаг 1. Подготовить план и показать, что будет заменено",
+      "default": false,
+      "propertyOrder": 50
+    },
+    "plan_preview": {
+      "type": "string",
+      "format": "textarea",
+      "title": "План изменений",
+      "readonly": true,
+      "propertyOrder": 60
+    },
+    "confirm_existing_logic": {
+      "type": "boolean",
+      "format": "checkbox",
+      "title": "Шаг 2. Понимаю: текущие назначения входов 1–6 и режимы переключателей с фиксацией будут заменены",
+      "default": false,
+      "propertyOrder": 70
+    },
+    "confirm_mapping": {
+      "type": "boolean",
+      "format": "checkbox",
+      "title": "Шаг 3. Проверил план: короткое нажатие IN1 переключает K1, IN2 — K2 и так далее; остальные действия матрицы очищаются",
+      "default": false,
+      "propertyOrder": 80
+    },
+    "confirm_button_inputs": {
+      "type": "boolean",
+      "format": "checkbox",
+      "title": "Подтверждаю: на выбранных входах подключены кнопки без фиксации",
+      "default": false,
+      "propertyOrder": 85
+    },
+    "confirmation_phrase": {
+      "type": "string",
+      "title": "Для записи введите фразу: ЗАПИСАТЬ ШТАТНУЮ ЛОГИКУ",
+      "default": "",
+      "options": {
+        "inputAttributes": {
+          "placeholder": "ЗАПИСАТЬ ШТАТНУЮ ЛОГИКУ"
+        }
+      },
+      "propertyOrder": 90
+    },
+    "apply_plan": {
+      "type": "boolean",
+      "format": "checkbox",
+      "title": "ФИНАЛЬНЫЙ ШАГ. Записать план в выбранные физические модули",
+      "default": false,
+      "propertyOrder": 100
+    },
+    "cancel_plan": {
+      "type": "boolean",
+      "format": "checkbox",
+      "title": "Отменить подготовленный план",
+      "default": false,
+      "propertyOrder": 110
+    },
+    "last_backup": {
+      "type": "string",
+      "title": "Последняя резервная копия wb-mqtt-serial.conf",
+      "readonly": true,
+      "propertyOrder": 120
+    }
+  }
+}
