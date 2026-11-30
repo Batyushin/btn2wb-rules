@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="2.1.0"
+PKG_VER="2.1.1"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
@@ -15,13 +15,14 @@ rm -rf "${BUILD_DIR}"
 mkdir -p "${BUILD_DIR}/DEBIAN"
 mkdir -p "${BUILD_DIR}/usr/lib/${PKG_NAME}"
 mkdir -p "${BUILD_DIR}/etc"
+mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d"
 mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas"
 mkdir -p "${BUILD_DIR}/usr/lib/systemd/system"
 
 cp -r src/* "${BUILD_DIR}/usr/lib/${PKG_NAME}/"
 cp config/btn2wb-rules.conf "${BUILD_DIR}/etc/btn2wb-rules.conf"
 cp config/btn2wb-native-logic.conf "${BUILD_DIR}/etc/btn2wb-native-logic.conf"
-cp config/btn2wb-rules.schema.json "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json"
+cp config/btn2wb-rules.gate.json "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d/btn2wb-rules.json"
 cp config/btn2wb-native-logic.schema.json "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas/btn2wb-native-logic.schema.json"
 cp systemd/btn2wb-rules.service "${BUILD_DIR}/usr/lib/systemd/system/btn2wb-rules.service"
 
@@ -31,12 +32,12 @@ Version: ${PKG_VER}
 Section: misc
 Priority: optional
 Architecture: all
-Depends: nodejs, mosquitto, wb-rules, wb-mqtt-serial
+Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui (>= 2.241.0), wb-mqtt-serial
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Description: Visual constructor of native wb-rules scripts for Wiren Board
  Generates standalone /etc/wb-rules/*.js files for relays, wb-led/DALI dimmers,
- global/local master switches, and WD-14 virtual press counters. Includes a
- working confirmation-guarded mapping-matrix setup page for WB-MR6C relay modules.
+ DALI3 group dimming, motion sensors, global/local masters, WD-14 counters, and
+ guarded native mapping-matrix setup for WB-MR6C relay modules.
 EOF
 
 cat <<EOF > "${BUILD_DIR}/DEBIAN/conffiles"
@@ -44,13 +45,35 @@ cat <<EOF > "${BUILD_DIR}/DEBIAN/conffiles"
 /etc/btn2wb-native-logic.conf
 EOF
 
+cat <<'EOF' > "${BUILD_DIR}/DEBIAN/preinst"
+#!/bin/sh
+set -e
+legacy_config_path=/etc/btn2wb-rules.conf.dpkg-old
+migration_config_path=/var/lib/btn2wb-rules/legacy-ui-config.json
+if [ -f "$legacy_config_path" ] && [ ! -f "$migration_config_path" ]; then
+  mkdir -p /var/lib/btn2wb-rules
+  cp -p "$legacy_config_path" "$migration_config_path"
+fi
+exit 0
+EOF
+chmod 755 "${BUILD_DIR}/DEBIAN/preinst"
+
 cat <<'EOF' > "${BUILD_DIR}/DEBIAN/postinst"
 #!/bin/sh
 set -e
+legacy_config_path=/var/lib/btn2wb-rules/legacy-ui-config.json
+if [ -f "$legacy_config_path" ] && node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(c.dali3 && c.motion && c.custom && c.preview ? 0 : 1);' "$legacy_config_path"; then
+  mkdir -p /var/backups/btn2wb-rules
+  cp -p "$legacy_config_path" /var/backups/btn2wb-rules/btn2wb-rules.conf.pre-2.1.1
+  cp -p "$legacy_config_path" /etc/btn2wb-rules.conf
+  rm -f "$legacy_config_path"
+fi
+rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json
 systemctl daemon-reload
 systemctl enable btn2wb-rules.service
 systemctl restart btn2wb-rules.service
 systemctl restart wb-mqtt-confed.service || true
+wb-homeui-gates apply >/dev/null 2>&1 || true
 exit 0
 EOF
 chmod 755 "${BUILD_DIR}/DEBIAN/postinst"
@@ -71,10 +94,12 @@ cat <<'EOF' > "${BUILD_DIR}/DEBIAN/postrm"
 set -e
 systemctl daemon-reload
 systemctl restart wb-mqtt-confed.service || true
+wb-homeui-gates apply >/dev/null 2>&1 || true
 if [ "$1" = "purge" ]; then
   rm -f /etc/btn2wb-rules.conf
   rm -f /etc/btn2wb-native-logic.conf
   rm -f /var/lib/btn2wb-rules/native-logic-pending.json
+  rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json
 fi
 exit 0
 EOF
