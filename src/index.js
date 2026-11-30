@@ -898,8 +898,10 @@ async function handleUiRequest(req, res) {
   const url = new URL(req.url, `http://${UI_HOST}:${UI_PORT}`);
   if (url.pathname.startsWith('/api/')) {
     if (req.method === 'GET' && url.pathname === '/api/state') {
+      const cfg = loadConfig();
+      if (!cfg) return sendJson(res, 500, { error: 'Не удалось прочитать конфигурацию конструктора.' });
       return sendJson(res, 200, {
-        config: loadConfig() || {},
+        config: cfg,
         devices: Array.from(discoveredTopics.values()).sort((a, b) => a.topic.localeCompare(b.topic)),
         outputs: Array.from(discoveredOutputs.values()).sort((a, b) => a.topic.localeCompare(b.topic)),
         monitor: getMonitorState()
@@ -921,7 +923,8 @@ async function handleUiRequest(req, res) {
         return sendJson(res, 400, { error: 'Неизвестный конструктор.' });
       }
 
-      const cfg = loadConfig() || {};
+      const cfg = loadConfig();
+      if (!cfg) return sendJson(res, 500, { error: 'Не удалось прочитать конфигурацию конструктора.' });
       if (!cfg.preview) cfg.preview = {};
 
       if (url.pathname === '/api/preview') {
