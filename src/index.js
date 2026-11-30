@@ -237,8 +237,6 @@ function collectDevicesFromTopic(device, control) {
   if (!kind) return;
   discoveredTopic.kind = kind;
 
-  const deviceTitle = deviceTitles.get(device) || device;
-  const controlTitle = controlTitles.get(fullTopic) || control;
   discoveredOutputs.set(fullTopic, {
     topic: fullTopic,
     kind,
