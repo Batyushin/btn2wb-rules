@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="2.0.12"
+PKG_VER="2.0.13"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
@@ -33,7 +33,7 @@ Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui (>= 2.241.0)
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Description: Visual constructor of native wb-rules scripts for Wiren Board
  Generates standalone /etc/wb-rules/*.js files for relays, wb-led/DALI dimmers,
- global/local master switches, and WD-14 virtual press counters.
+ DALI3 group dimming, motion sensors, global/local masters, and WD-14 counters.
 EOF
 
 cat <<EOF > "${BUILD_DIR}/DEBIAN/conffiles"

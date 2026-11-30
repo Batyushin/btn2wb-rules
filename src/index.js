@@ -15,8 +15,8 @@ let isWritingConfig = false;
 let configDebounce = null;
 let monitorDebounce = null;
 
-const activeInputs = new Set();
-const pressHistory = [];
+const inputStates = new Map();
+const inputHistory = [];
 const discoveredOutputs = new Map(); // topic -> { topic, kind, comment }
 const discoveredTopics = new Map();  // topic -> { topic, title, kind }
 const deviceTitles = new Map();      // deviceId -> title
@@ -163,8 +163,8 @@ function initMonitorVirtualDevice() {
   }));
 
   const controls = [
-    { id: 'active_inputs', title: 'Сейчас зажаты', order: 1 },
-    { id: 'history', title: 'Последние нажатия', order: 2 }
+    { id: 'active_inputs', title: 'Состояние входов', order: 1 },
+    { id: 'history', title: 'Последние события', order: 2 }
   ];
 
   controls.forEach(c => {
@@ -178,15 +178,15 @@ function initMonitorVirtualDevice() {
 
   client.publish(`/devices/${dev}/controls/last_input/meta`, '', { retain: true, qos: 1 });
   client.publish(`/devices/${dev}/controls/last_input`, '', { retain: true, qos: 1 });
-  pub(`/devices/${dev}/controls/active_inputs`, 'Нет зажатых входов');
+  pub(`/devices/${dev}/controls/active_inputs`, 'Нет данных о входах');
   pub(`/devices/${dev}/controls/history`, '');
 }
 
 function updateMonitorState() {
-  const activeStr = activeInputs.size > 0
-    ? Array.from(activeInputs).join('\n')
-    : 'Нет зажатых входов';
-  const histStr = pressHistory.join('\n');
+  const activeStr = inputStates.size > 0
+    ? Array.from(inputStates, ([topic, value]) => `${topic} — ${value}`).join('\n')
+    : 'Нет данных о входах';
+  const histStr = inputHistory.map(event => `${event.topic} — ${event.value}`).join('\n');
 
   client.publish('/devices/btn2wb_monitor/controls/active_inputs', activeStr, { retain: true });
   client.publish('/devices/btn2wb_monitor/controls/history', histStr, { retain: true });
@@ -210,7 +210,7 @@ function updateMonitorState() {
 function isMonitoredInputTopic(device, control) {
   if (device === 'btn2wb_monitor' || device.startsWith('btn2wb_')) return false;
   if (isDiscreteInputTopic(device, control)) return true;
-  if (/^Input \d+$/.test(control)) return true;
+  if (/^Input \d+$/.test(control) || /^input_\d+$/i.test(control) || /^(?:presence|motion)$/i.test(control)) return true;
   return false;
 }
 
@@ -337,114 +337,265 @@ function generateRelayRule(r) {
 function generateDimmerRule(d) {
   const baseInput = resolveTopic(d.input_base_topic, d.input_select);
   const targets = (d.targets || [])
-    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select) }))
-    .filter(t => t.topic);
+    .map(target => ({ topic: resolveTopic(target.topic, target.topic_select) }))
+    .filter(target => target.topic);
+  if (!baseInput || !targets.length) return null;
 
-  if (!baseInput || targets.length === 0) return null;
-
+  const isDali = d.dimmer_type === 'dali';
   const baseName = d.custom_filename && d.custom_filename.trim()
     ? sanitizeName(d.custom_filename)
-    : `btn2wb_dim_${sanitizeName(baseInput)}`;
+    : 'btn2wb_dim_' + sanitizeName(baseInput);
+  const toggleTopic = baseInput + (d.toggle_event === 'double' ? ' Double Press Counter' : ' Single Press Counter');
+  const dimTopic = d.dim_input_topic && d.dim_input_topic.trim()
+    ? d.dim_input_topic.trim()
+    : baseInput + (d.dim_event === 'shortlong' ? ' Shortlong Press Counter' : ' Long Press Counter');
+  const step = Number(d.step_percent) || (isDali ? 5 : 2);
+  const interval = Number(d.tick_ms) || (isDali ? 60 : 50);
+  const lines = ['// WB: Rules Диммирование ' + (isDali ? 'группы Arlight' : 'канала WB-LED'), '// Вход: ' + safeComment(baseInput)];
+  const usedNames = new Set();
 
-  const uid = sanitizeName(baseInput);
-  const step = Number(d.step_percent) || 2;
-  const tickMs = Number(d.tick_ms) || 50;
-  const isDali = d.dimmer_type === 'dali';
-  const maxVal = isDali ? 254 : 100;
-  const minVal = 1;
-  const stepVal = isDali ? Math.max(1, Math.round((254 * step) / 100)) : step;
+  targets.forEach((target, index) => {
+    let name = sanitizeName(target.topic)
+      .replace(/_channel_(\d+)$/, '_ch$1')
+      .replace(/_brightness$/, '');
+    if (usedNames.has(name)) name += '_' + (index + 1);
+    usedNames.add(name);
 
-  const lines = [];
-  lines.push(`// Сгенерировано автоматически в btn2wb-rules (Диммер: ${safeComment(d.dimmer_type)})`);
-  lines.push(`// Базовый вход: ${safeComment(baseInput)}`);
+    const singleVar = 'singlePress_' + name;
+    const longVar = 'longPress_' + name;
+    const inputVar = 'inputState_' + name;
+    const switchVar = 'switchControl_' + name;
+    const brightnessVar = (isDali ? 'daliControl_' : 'brightnessControl_') + name;
+    const timerVar = 'timerName_' + name;
+    const directionVar = 'direction_' + name;
+    const stepVar = 'step_' + name;
+    const intervalVar = 'interval_' + name;
+    const brightnessTopic = isDali ? target.topic : target.topic + ' Brightness';
 
-  if (d.toggle_event !== 'none') {
-    const toggleSuffix = d.toggle_event === 'double' ? ' Double Press Counter' : ' Single Press Counter';
-    lines.push(`defineRule(${jsString(`${baseName}_toggle`)}, {`);
-    lines.push(`  whenChanged: ${jsString(`${baseInput}${toggleSuffix}`)},`);
-    lines.push(`  then: function () {`);
-    if (isDali) {
-      const firstTopic = targets[0].topic;
-      lines.push(`    var targetBrightness = (dev[${jsString(firstTopic)}] > 0) ? 0 : 254;`);
-      targets.forEach(t => {
-        lines.push(`    dev[${jsString(t.topic)}] = targetBrightness;`);
-      });
-    } else {
-      const firstTopic = targets[0].topic;
-      lines.push(`    var targetState = !dev[${jsString(firstTopic)}];`);
-      targets.forEach(t => {
-        lines.push(`    dev[${jsString(t.topic)}] = targetState;`);
-        lines.push(`    if (targetState && dev[${jsString(`${t.topic} Brightness`)}] < 5) { dev[${jsString(`${t.topic} Brightness`)}] = 100; }`);
-      });
+    lines.push('');
+    lines.push('var ' + singleVar + ' = ' + jsString(toggleTopic) + ';');
+    lines.push('var ' + longVar + ' = ' + jsString(dimTopic) + ';');
+    lines.push('var ' + inputVar + ' = ' + jsString(baseInput) + ';');
+    if (!isDali) lines.push('var ' + switchVar + ' = ' + jsString(target.topic) + ';');
+    lines.push('var ' + brightnessVar + ' = ' + jsString(brightnessTopic) + ';');
+    lines.push('var ' + timerVar + ' = ' + jsString('dimming_' + name) + ';');
+    lines.push('var ' + directionVar + ' = true; // true = вверх, false = вниз');
+    lines.push('var ' + stepVar + ' = ' + step + '; // Шаг изменения яркости за тик');
+    lines.push('var ' + intervalVar + ' = ' + interval + '; // Интервал тикера в мс');
+
+    if (d.toggle_event !== 'none') {
+      lines.push('');
+      lines.push('/* Короткое нажатие — вкл / выкл */');
+      lines.push('defineRule(' + jsString('toggle_' + name) + ', {');
+      lines.push('  whenChanged: ' + singleVar + ',');
+      lines.push('  then: function (newValue, devName, cellName) {');
+      lines.push('    if (newValue === 0) return;');
+      if (isDali) {
+        lines.push('    if (dev[' + brightnessVar + '] > 0) {');
+        lines.push('      dev[' + brightnessVar + '] = 0;');
+        lines.push('      ' + directionVar + ' = true;');
+        lines.push('    } else {');
+        lines.push('      dev[' + brightnessVar + '] = 254;');
+        lines.push('      ' + directionVar + ' = false;');
+        lines.push('    }');
+      } else {
+        lines.push('    var newState = !dev[' + switchVar + '];');
+        lines.push('    dev[' + switchVar + '] = newState;');
+        lines.push('    if (!newState) { ' + directionVar + ' = true; }');
+        lines.push('    else if (dev[' + brightnessVar + '] >= 100) { ' + directionVar + ' = false; }');
+      }
+      lines.push('  }');
+      lines.push('});');
     }
-    lines.push(`  }`);
-    lines.push(`});\n`);
-  }
 
-  if (d.dim_event !== 'none') {
-    const dimSuffix = d.dim_event === 'shortlong' ? ' Shortlong Press Counter' : ' Long Press Counter';
-    const dimTopic = d.dim_input_topic && d.dim_input_topic.trim()
-      ? d.dim_input_topic.trim()
-      : `${baseInput}${dimSuffix}`;
-    lines.push(`var ${uid}_dimTimer = null;`);
-    lines.push(`var ${uid}_dimUp = true;\n`);
-
-    lines.push(`function ${uid}_stopDim() {`);
-    lines.push(`  if (${uid}_dimTimer !== null) {`);
-    lines.push(`    clearInterval(${uid}_dimTimer);`);
-    lines.push(`    ${uid}_dimTimer = null;`);
-    lines.push(`  }`);
-    lines.push(`}\n`);
-
-    lines.push(`defineRule(${jsString(`${baseName}_dim_start`)}, {`);
-    lines.push(`  whenChanged: ${jsString(dimTopic)},`);
-    lines.push(`  then: function () {`);
-    lines.push(`    if (!dev[${jsString(baseInput)}]) return;`);
-    lines.push(`    ${uid}_stopDim();`);
-
-    if (!isDali) {
-      targets.forEach(t => {
-        lines.push(`    if (!dev[${jsString(t.topic)}]) { dev[${jsString(t.topic)}] = true; dev[${jsString(`${t.topic} Brightness`)}] = 1; ${uid}_dimUp = true; }`);
-      });
+    if (d.dim_event !== 'none') {
+      lines.push('');
+      lines.push('/* Длинное нажатие — запуск диммирования */');
+      lines.push('defineRule(' + jsString('start_dimming_' + name) + ', {');
+      lines.push('  whenChanged: ' + longVar + ',');
+      lines.push('  then: function (newValue, devName, cellName) {');
+      lines.push('    if (newValue === 0) return;');
+      if (isDali) {
+        lines.push('    if (dev[' + brightnessVar + '] === 0) ' + directionVar + ' = true;');
+        lines.push('    else if (dev[' + brightnessVar + '] >= 254) ' + directionVar + ' = false;');
+      } else {
+        lines.push('    if (!dev[' + switchVar + ']) {');
+        lines.push('      dev[' + brightnessVar + '] = 1;');
+        lines.push('      dev[' + switchVar + '] = true;');
+        lines.push('      ' + directionVar + ' = true;');
+        lines.push('    } else {');
+        lines.push('      if (dev[' + brightnessVar + '] <= 1) ' + directionVar + ' = true;');
+        lines.push('      else if (dev[' + brightnessVar + '] >= 100) ' + directionVar + ' = false;');
+        lines.push('    }');
+      }
+      lines.push('    startTicker(' + timerVar + ', ' + intervalVar + ');');
+      lines.push('  }');
+      lines.push('});');
+      lines.push('');
+      lines.push('/* Цикл изменения яркости по таймеру */');
+      lines.push('defineRule(' + jsString('process_dimming_' + name) + ', {');
+      lines.push('  when: function () { return timers[' + timerVar + '].firing; },');
+      lines.push('  then: function () {');
+      lines.push('    if (dev[' + inputVar + ']) {');
+      lines.push('      var current = Number(dev[' + brightnessVar + ']) || 0;');
+      lines.push('      if (' + directionVar + ') {');
+      lines.push('        current += ' + stepVar + ';');
+      lines.push('        if (current >= ' + (isDali ? 254 : 100) + ') {');
+      lines.push('          current = ' + (isDali ? 254 : 100) + ';');
+      lines.push('          timers[' + timerVar + '].stop();');
+      lines.push('          ' + directionVar + ' = false;');
+      lines.push('        }');
+      lines.push('      } else {');
+      lines.push('        current -= ' + stepVar + ';');
+      lines.push('        if (current <= 1) {');
+      lines.push('          current = 1;');
+      lines.push('          timers[' + timerVar + '].stop();');
+      lines.push('          ' + directionVar + ' = true;');
+      lines.push('        }');
+      lines.push('      }');
+      lines.push('      dev[' + brightnessVar + '] = current;');
+      lines.push('    } else {');
+      lines.push('      timers[' + timerVar + '].stop();');
+      lines.push('      ' + directionVar + ' = !' + directionVar + ';');
+      lines.push('    }');
+      lines.push('  }');
+      lines.push('});');
     }
+  });
 
-    lines.push(`    ${uid}_dimTimer = setInterval(function () {`);
-    lines.push(`      if (!dev[${jsString(baseInput)}]) { ${uid}_stopDim(); return; }`);
+  return { filename: baseName + '.js', code: lines.join('\n') };
+}
 
-    targets.forEach((t, idx) => {
-      const brTopic = isDali ? t.topic : `${t.topic} Brightness`;
-      lines.push(`      var cur_${idx} = Number(dev[${jsString(brTopic)}]) || 0;`);
-      lines.push(`      var next_${idx} = ${uid}_dimUp ? (cur_${idx} + ${stepVal}) : (cur_${idx} - ${stepVal});`);
-      lines.push(`      if (next_${idx} >= ${maxVal}) { next_${idx} = ${maxVal}; ${uid}_dimUp = false; ${uid}_stopDim(); }`);
-      lines.push(`      if (next_${idx} <= ${minVal}) { next_${idx} = ${minVal}; ${uid}_dimUp = true; ${uid}_stopDim(); }`);
-      lines.push(`      dev[${jsString(brTopic)}] = next_${idx};`);
-    });
+function generateDali3Rule(data) {
+  const mappings = (data.mappings || [])
+    .map(row => ({
+      input: resolveTopic(row.input_topic),
+      group: typeof row.group_topic === 'string' ? row.group_topic.trim() : ''
+    }))
+    .filter(row => row.input && row.group);
+  if (!mappings.length) return null;
 
-    lines.push(`    }, ${tickMs});`);
-    lines.push(`  }`);
-    lines.push(`});\n`);
+  const filename = data.custom_filename && data.custom_filename.trim()
+    ? sanitizeName(data.custom_filename)
+    : 'btn2wb_dali3_dimming';
+  const step = Number(data.step) || 3;
+  const tickMs = Number(data.tick_ms) || 100;
+  const lines = [
+    '// WB: DALI3',
+    '',
+    '/* Управление группами WB-DALI: переключение и диммирование */',
+    'var DIM_STEP = ' + step + ';',
+    'var DIM_TICK_MS = ' + tickMs + ';',
+    '',
+    'function createDaliDimmer(inputTopic, groupTopic) {',
+    '  var rulePrefix = (inputTopic + "_" + groupTopic).replace(/[^a-zA-Z0-9]/g, "_");',
+    '  var direction = 1;',
+    '  var brightness = 0;',
+    '  var timerName = "timer_dim_" + rulePrefix;',
+    '  var shortCounterInitialized = false;',
+    '  var longCounterInitialized = false;',
+    '',
+    '  defineRule(rulePrefix + "_toggle", {',
+    '    whenChanged: inputTopic + "_single_press_counter",',
+    '    then: function () {',
+    '      if (!shortCounterInitialized) { shortCounterInitialized = true; return; }',
+    '      if (Number(dev[groupTopic]["actual_level"]) > 0.5) {',
+    '        dev[groupTopic]["off"] = 1;',
+    '      } else {',
+    '        dev[groupTopic]["go_to_last_active_level"] = 1;',
+    '      }',
+    '    }',
+    '  });',
+    '',
+    '  defineRule(rulePrefix + "_dim_start", {',
+    '    whenChanged: inputTopic + "_long_press_counter",',
+    '    then: function () {',
+    '      if (!longCounterInitialized) { longCounterInitialized = true; return; }',
+    '      brightness = Number(dev[groupTopic]["actual_level"]);',
+    '      if (isNaN(brightness)) brightness = 0;',
+    '      if (brightness <= 0) direction = 1;',
+    '      else if (brightness >= 100) direction = -1;',
+    '      startTicker(timerName, DIM_TICK_MS);',
+    '    }',
+    '  });',
+    '',
+    '  defineRule(rulePrefix + "_dim_tick", {',
+    '    when: function () { return timers[timerName] && timers[timerName].firing; },',
+    '    then: function () {',
+    '      if (!dev[inputTopic]) {',
+    '        timers[timerName].stop();',
+    '        direction = -direction;',
+    '        return;',
+    '      }',
+    '      brightness += direction * DIM_STEP;',
+    '      brightness = Math.max(0, Math.min(100, brightness));',
+    '      dev[groupTopic]["wanted_level"] = brightness;',
+    '      if (brightness === 0 || brightness === 100) {',
+    '        direction = brightness === 100 ? -1 : 1;',
+    '        timers[timerName].stop();',
+    '      }',
+    '    }',
+    '  });',
+    '}',
+    ''
+  ];
+  mappings.forEach(row => lines.push('createDaliDimmer(' + jsString(row.input) + ', ' + jsString(row.group) + ');'));
+  return { filename: filename + '.js', code: lines.join('\n') };
+}
 
-    lines.push(`defineRule(${jsString(`${baseName}_dim_stop`)}, {`);
-    lines.push(`  whenChanged: ${jsString(baseInput)},`);
-    lines.push(`  then: function (newValue) {`);
-    lines.push(`    if (!newValue) {`);
-    lines.push(`      ${uid}_stopDim();`);
-    lines.push(`      ${uid}_dimUp = !${uid}_dimUp;`);
-    lines.push(`    }`);
-    lines.push(`  }`);
-    lines.push(`});\n`);
-  }
+function generateMotionRule(data) {
+  const presenceTopic = resolveTopic(data.presence_topic);
+  const switchTopic = resolveTopic(data.switch_topic);
+  if (!presenceTopic || !switchTopic) return null;
 
-  return { filename: `${baseName}.js`, code: lines.join('\n') };
+  const filename = data.custom_filename && data.custom_filename.trim()
+    ? sanitizeName(data.custom_filename)
+    : 'btn2wb_motion_' + sanitizeName(presenceTopic);
+  const brightnessTopic = data.brightness_topic && data.brightness_topic.trim()
+    ? data.brightness_topic.trim()
+    : switchTopic + ' Brightness';
+  const timeoutMs = Number(data.timeout_ms) || 5000;
+  const brightness = Math.min(100, Math.max(1, Number(data.brightness) || 100));
+  const ruleName = 'PresenceLightControl';
+  const lines = [
+    '// WB: Rules Датчик движения',
+    '',
+    'var motionTimeout = null;',
+    '',
+    'defineRule(' + jsString(ruleName) + ', {',
+    '  whenChanged: ' + jsString(presenceTopic) + ',',
+    '  then: function (newValue, devName, cellName) {',
+    '    if (newValue == true) {',
+    '      if (motionTimeout) {',
+    '        clearTimeout(motionTimeout);',
+    '        motionTimeout = null;',
+    '      }',
+    '      dev[' + jsString(switchTopic) + '] = true;',
+    '      dev[' + jsString(brightnessTopic) + '] = ' + brightness + ';',
+    '      log("Движение обнаружено: свет включен");',
+    '    } else {',
+    '      if (motionTimeout) clearTimeout(motionTimeout);',
+    '      motionTimeout = setTimeout(function () {',
+    '        dev[' + jsString(switchTopic) + '] = false;',
+    '        motionTimeout = null;',
+    '        log("Нет движения: свет выключен");',
+    '      }, ' + timeoutMs + ');',
+    '    }',
+    '  }',
+    '});'
+  ];
+  return { filename: filename + '.js', code: lines.join('\n') };
 }
 
 function generateMasterRule(masterObj, isGlobal, index) {
   const outputs = (masterObj.outputs || []).filter(o => o.enabled && o.topic && o.topic.trim());
   if (outputs.length === 0) return null;
 
-  const zoneName = isGlobal
-    ? 'btn2wb_master_global'
-    : `btn2wb_master_${sanitizeName(masterObj.name || ('zone_' + (index + 1)))}`;
+  const zoneName = masterObj.custom_filename && masterObj.custom_filename.trim()
+    ? sanitizeName(masterObj.custom_filename)
+    : isGlobal
+      ? 'btn2wb_master_global'
+      : `btn2wb_master_${sanitizeName(masterObj.name || ('zone_' + (index + 1)))}`;
 
   const trigger = resolveTopic(masterObj.trigger_topic, masterObj.trigger_select);
   const delayMs = isGlobal ? (Number(masterObj.delay_sec) || 0) * 1000 : 0;
@@ -550,7 +701,10 @@ function generateWd14CountersRule(wd14) {
     lines.push(`})();\n`);
   });
 
-  return { filename: 'btn2wb_wd14_counters.js', code: lines.join('\n') };
+  const filename = wd14.custom_filename && wd14.custom_filename.trim()
+    ? sanitizeName(wd14.custom_filename)
+    : 'btn2wb_wd14_counters';
+  return { filename: filename + '.js', code: lines.join('\n') };
 }
 
 function writeRuleFile(fileObj) {
@@ -595,6 +749,14 @@ function collectGeneratedRules(cfg) {
   }
   if (cfg.dimmer) {
     const rule = generateDimmerRule(cfg.dimmer);
+    if (rule) rules.push(rule);
+  }
+  if (cfg.dali3) {
+    const rule = generateDali3Rule(cfg.dali3);
+    if (rule) rules.push(rule);
+  }
+  if (cfg.motion) {
+    const rule = generateMotionRule(cfg.motion);
     if (rule) rules.push(rule);
   }
   if (cfg.master) {
@@ -745,6 +907,16 @@ function processConfigActions() {
     actionResults.push(writeRuleAction(generateWd14CountersRule(cfg.wd14)));
     modified = true;
   }
+  if (cfg.dali3 && cfg.dali3.save_rule) {
+    cfg.dali3.save_rule = false;
+    actionResults.push(writeRuleAction(generateDali3Rule(cfg.dali3)));
+    modified = true;
+  }
+  if (cfg.motion && cfg.motion.save_rule) {
+    cfg.motion.save_rule = false;
+    actionResults.push(writeRuleAction(generateMotionRule(cfg.motion)));
+    modified = true;
+  }
 
   modified = updateRulePreview(cfg) || modified;
   if (actionResults.length) {
@@ -759,7 +931,7 @@ function processConfigActions() {
   }
 }
 
-const BUILDER_TABS = new Set(['relay', 'dimmer', 'master', 'wd14']);
+const BUILDER_TABS = new Set(['relay', 'dimmer', 'master', 'wd14', 'dali3', 'motion']);
 
 function getRuleFiles(tab, data) {
   if (tab === 'relay') {
@@ -768,6 +940,14 @@ function getRuleFiles(tab, data) {
   }
   if (tab === 'dimmer') {
     const rule = generateDimmerRule(data);
+    return rule ? [rule] : [];
+  }
+  if (tab === 'dali3') {
+    const rule = generateDali3Rule(data);
+    return rule ? [rule] : [];
+  }
+  if (tab === 'motion') {
+    const rule = generateMotionRule(data);
     return rule ? [rule] : [];
   }
   if (tab === 'wd14') {
@@ -802,6 +982,18 @@ function validateBuilderTopics(tab, data) {
     (data.targets || []).forEach(target => addTopic(target.topic));
   } else if (tab === 'wd14') {
     (data.inputs || []).forEach(input => addTopic(input.topic));
+  } else if (tab === 'dali3') {
+    (data.mappings || []).forEach(mapping => {
+      addTopic(mapping.input_topic);
+      if (mapping.group_topic) {
+        const groupTopic = String(mapping.group_topic).trim();
+        if (!/^[^/+#]+(?:\/[^/+#]+)?$/.test(groupTopic)) topics.push(groupTopic);
+      }
+    });
+  } else if (tab === 'motion') {
+    addTopic(data.presence_topic);
+    addTopic(data.switch_topic);
+    addTopic(data.brightness_topic);
   } else if (tab === 'master') {
     const masters = data.mode === 'local'
       ? [(data.local_masters || [])[0]].filter(Boolean)
@@ -843,6 +1035,22 @@ function getDefaultBuilder(tab) {
       tick_ms: 50,
       targets: []
     },
+    dali3: {
+      save_rule: false,
+      custom_filename: '',
+      step: 3,
+      tick_ms: 100,
+      mappings: []
+    },
+    motion: {
+      save_rule: false,
+      custom_filename: '',
+      presence_topic: '',
+      switch_topic: '',
+      brightness_topic: '',
+      brightness: 100,
+      timeout_ms: 5000
+    },
     master: {
       mode: 'global',
       global_master: {
@@ -850,6 +1058,7 @@ function getDefaultBuilder(tab) {
         clear_only: false,
         select_all: false,
         deselect_all: false,
+        custom_filename: '',
         trigger_topic: '',
         delay_sec: 0,
         outputs: []
@@ -859,12 +1068,14 @@ function getDefaultBuilder(tab) {
         save_rule: false,
         select_all: false,
         deselect_all: false,
+        custom_filename: '',
         trigger_topic: '',
         outputs: []
       }]
     },
     wd14: {
       save_rule: false,
+      custom_filename: '',
       double_press_ms: 300,
       long_press_ms: 800,
       inputs: []
@@ -879,7 +1090,7 @@ function clearActionFlags(tab, data) {
   if (tab === 'relay' || tab === 'dimmer') {
     result.save_rule = false;
     result.save_and_clear = false;
-  } else if (tab === 'wd14') {
+  } else if (tab === 'wd14' || tab === 'dali3' || tab === 'motion') {
     result.save_rule = false;
   } else if (tab === 'master') {
     result.discover_outputs = false;
@@ -935,10 +1146,8 @@ function readJsonBody(req) {
 
 function getMonitorState() {
   return {
-    active_inputs: activeInputs.size > 0
-      ? Array.from(activeInputs)
-      : ['Нет зажатых входов'],
-    history: pressHistory.slice(0, 10)
+    active_inputs: Array.from(inputStates, ([topic, value]) => ({ topic, value })),
+    history: inputHistory.slice(0, 10)
   };
 }
 
@@ -1115,15 +1324,14 @@ client.on('message', (topic, payloadBuffer) => {
 
   if (isMonitoredInputTopic(device, control)) {
     const isPressed = payload === '1' || payload === 'true';
-    const wasPressed = activeInputs.has(shortTopic);
-
-    if (isPressed && !wasPressed) {
-      activeInputs.add(shortTopic);
-      pressHistory.unshift(shortTopic);
-      if (pressHistory.length > 10) pressHistory.pop();
-      updateMonitorState();
-    } else if (!isPressed && wasPressed) {
-      activeInputs.delete(shortTopic);
+    const hasPreviousState = inputStates.has(shortTopic);
+    const previousState = inputStates.get(shortTopic);
+    inputStates.set(shortTopic, isPressed);
+    if (!hasPreviousState || previousState !== isPressed) {
+      if (hasPreviousState) {
+        inputHistory.unshift({ topic: shortTopic, value: isPressed });
+        if (inputHistory.length > 10) inputHistory.pop();
+      }
       updateMonitorState();
     }
   }

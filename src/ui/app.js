@@ -5,14 +5,18 @@ const defaults = {
   relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
   dimmer: { custom_filename: '', input_base_topic: '', dim_input_topic: '', toggle_event: 'single', dim_event: 'long', dimmer_type: 'wb_led', step_percent: 2, tick_ms: 50, targets: [] },
   master: { mode: 'global', global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [{ name: '', trigger_topic: '', outputs: [] }] },
-  wd14: { double_press_ms: 300, long_press_ms: 800, inputs: [] }
+  wd14: { custom_filename: '', double_press_ms: 300, long_press_ms: 800, inputs: [] },
+  dali3: { custom_filename: '', step: 3, tick_ms: 100, mappings: [] },
+  motion: { custom_filename: '', presence_topic: '', switch_topic: '', brightness_topic: '', brightness: 100, timeout_ms: 5000 }
 };
 
 const tabInfo = {
   relay: { title: 'Вход → выход', description: 'Свяжите вход или кнопку с одним или несколькими выходами.' },
   dimmer: { title: 'Диммер', description: 'Настройте включение и плавное изменение яркости по нажатию.' },
   master: { title: 'Мастеры', description: 'Настройте один мастер за раз. Для следующей зоны очистите форму и соберите новое правило.' },
-  wd14: { title: 'WBIO-DI-WD-14', description: 'Создайте счётчики одиночных, двойных и долгих нажатий.' }
+  wd14: { title: 'WBIO-DI-WD-14', description: 'Создайте счётчики одиночных, двойных и долгих нажатий.' },
+  dali3: { title: 'Диммирование WB-DALI3', description: 'Свяжите входы с группами DALI и настройте общее диммирование.' },
+  motion: { title: 'Датчик движения', description: 'Включайте свет при движении и выключайте после заданной паузы.' }
 };
 
 const form = document.getElementById('builderForm');
@@ -72,8 +76,8 @@ function mergeDefaults(tab, value) {
     };
   }
   const merged = { ...base, ...value };
-  const arrayKey = tab === 'wd14' ? 'inputs' : 'targets';
-  if (!Array.isArray(merged[arrayKey])) merged[arrayKey] = [];
+  const arrayKey = tab === 'wd14' ? 'inputs' : tab === 'dali3' ? 'mappings' : ['relay', 'dimmer'].includes(tab) ? 'targets' : '';
+  if (arrayKey && !Array.isArray(merged[arrayKey])) merged[arrayKey] = [];
   return merged;
 }
 
@@ -154,6 +158,7 @@ function renderRelay() {
   const actionSpan = r.action === 'pulse' ? 4 : 6;
   return `<section class="form-card"><h2>Событие и действие</h2>
     <div class="field-grid">
+      ${fieldInput('relay.custom_filename', 'Имя файла правила (необязательно)', r.custom_filename, { placeholder: 'btn2wb_rule', span: 12 })}
       ${fieldInput('relay.input_topic', 'Топик входа', r.input_topic, { list: 'inputTopics', placeholder: 'Устройство/контрол', span: 6 })}
       ${fieldSelect('relay.event_type', 'Событие нажатия', r.event_type, [
         ['single_counter', 'Одиночное нажатие'], ['double_counter', 'Двойное нажатие'], ['long_counter', 'Долгое нажатие'],
@@ -161,7 +166,6 @@ function renderRelay() {
       ], 6)}
       ${fieldSelect('relay.action', 'Действие с выходами', r.action, [['toggle', 'Переключить'], ['on', 'Включить'], ['off', 'Выключить'], ['pulse', 'Импульс']], actionSpan)}
       ${pulseFields}
-      ${fieldInput('relay.custom_filename', 'Имя файла (необязательно)', r.custom_filename, { placeholder: 'btn2wb_rule', span: 12 })}
     </div>
     ${targetRows('relay.targets', r.targets || [], 'Выходы', 'Добавить выход', 'outputTopics')}
   </section>`;
@@ -171,15 +175,15 @@ function renderDimmer() {
   const d = state.config.dimmer;
   return `<section class="form-card"><h2>Включение и диммирование</h2>
     <div class="field-grid">
+      ${fieldInput('dimmer.custom_filename', 'Имя файла правила (необязательно)', d.custom_filename, { placeholder: 'btn2wb_dimmer', span: 12 })}
       ${fieldInput('dimmer.input_base_topic', 'Вход переключения', d.input_base_topic, { list: 'inputTopics', placeholder: 'Выберите вход или введите топик', span: 6 })}
-      ${fieldSelect('dimmer.dimmer_type', 'Тип диммера', d.dimmer_type, [['wb_led', 'WB-LED (0–100)'], ['dali', 'DALI (0–254)']], 6)}
+      ${fieldSelect('dimmer.dimmer_type', 'Тип диммера', d.dimmer_type, [['wb_led', 'WB-LED (0–100)'], ['dali', 'Arlight / DALI (0–254)']], 6)}
       ${fieldSelect('dimmer.toggle_event', 'Событие включения', d.toggle_event, [['single', 'Одиночное нажатие'], ['double', 'Двойное нажатие'], ['none', 'Не использовать']], 6)}
       ${fieldSelect('dimmer.dim_event', 'Событие диммирования', d.dim_event, [['long', 'Долгое удержание'], ['shortlong', 'Короткое + длинное'], ['none', 'Не использовать']], 6)}
       <label class="field span-6"><span>Топик переключения</span><input type="text" value="${escapeHtml(suggestedToggleTopic(d.input_base_topic, d.toggle_event))}" readonly></label>
       ${fieldInput('dimmer.dim_input_topic', 'Топик для диммирования', d.dim_input_topic || suggestedDimTopic(d.input_base_topic, d.dim_event), { placeholder: 'Автоматически подставляется топик долгого нажатия', span: 6 })}
-      ${fieldInput('dimmer.step_percent', 'Шаг изменения, %', d.step_percent, { type: 'number', min: 1, max: 100, span: 6 })}
+      ${fieldInput('dimmer.step_percent', 'Шаг изменения за тик', d.step_percent, { type: 'number', min: 1, max: 100, span: 6 })}
       ${fieldInput('dimmer.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
-      ${fieldInput('dimmer.custom_filename', 'Имя файла (необязательно)', d.custom_filename, { placeholder: 'btn2wb_dimmer', span: 12 })}
     </div>
     ${targetRows('dimmer.targets', d.targets || [], 'Каналы диммеров', 'Добавить выход', 'outputTopics')}
   </section>`;
@@ -223,7 +227,10 @@ function renderMaster() {
   const activeMaster = isLocal ? local : (m.global_master || defaults.master.global_master);
   const activePath = isLocal ? 'master.local_masters.0' : 'master.global_master';
   return `<section class="form-card"><div class="list-heading"><div><h2>Мастер-выключатель</h2><p>Списки входов и выходов фильтруются. Нестандартные топики можно вписать вручную.</p></div><button class="button-small" type="button" id="refreshOutputs">Обновить списки</button></div>
-    <div class="field-grid">${fieldSelect('master.mode', 'Тип мастера', m.mode || 'global', [['global', 'Весь дом'], ['local', 'Локальная зона']], 6)}</div>
+    <div class="field-grid">
+      ${fieldInput(activePath + '.custom_filename', 'Имя файла правила (необязательно)', activeMaster.custom_filename || '', { placeholder: 'btn2wb_master', span: 12 })}
+      ${fieldSelect('master.mode', 'Тип мастера', m.mode || 'global', [['global', 'Весь дом'], ['local', 'Локальная зона']], 6)}
+    </div>
     ${renderMasterCard(activeMaster, activePath, isLocal ? 'Локальная зона' : 'Весь дом', !isLocal)}
   </section>`;
 }
@@ -232,10 +239,50 @@ function renderWd14() {
   const d = state.config.wd14;
   return `<section class="form-card"><h2>Счётчики нажатий WD-14</h2>
     <div class="field-grid">
+      ${fieldInput('wd14.custom_filename', 'Имя файла правила (необязательно)', d.custom_filename, { placeholder: 'btn2wb_wd14_counters', span: 12 })}
       ${fieldInput('wd14.double_press_ms', 'Окно двойного нажатия, мс', d.double_press_ms, { type: 'number', min: 1, span: 6 })}
       ${fieldInput('wd14.long_press_ms', 'Время долгого удержания, мс', d.long_press_ms, { type: 'number', min: 1, span: 6 })}
     </div>
     ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход', 'discreteInputTopics', 'Название счётчика (необязательно)')}
+  </section>`;
+}
+
+function renderDali3Mappings(items) {
+  const rows = items.map((item, index) => `
+    <div class="topic-row mapping-row">
+      <input class="row-input" type="text" list="inputTopics" data-path="dali3.mappings.${index}.input_topic" value="${escapeHtml(item.input_topic || '')}" placeholder="Топик входа" aria-label="Топик входа">
+      <input class="row-input" type="text" list="outputTopics" data-path="dali3.mappings.${index}.group_topic" value="${escapeHtml(item.group_topic || '')}" placeholder="Группа, например wb-dali_17_bus_1_group_01" aria-label="Топик группы DALI">
+      <button class="row-remove" type="button" data-remove-array="dali3.mappings" data-index="${index}" aria-label="Удалить строку">×</button>
+    </div>`).join('');
+  return `<section class="list-section">
+    <div class="list-heading"><div><h3>Связи входов и групп</h3><p>Для каждой строки выберите вход и укажите группу DALI.</p></div><button class="button-small" type="button" data-add-array="dali3.mappings">Добавить связь</button></div>
+    <div class="rows">${rows || '<div class="empty-list">Добавьте первую связь входа с группой</div>'}</div>
+  </section>`;
+}
+
+function renderDali3() {
+  const d = state.config.dali3;
+  return `<section class="form-card"><h2>Параметры диммирования</h2>
+    <div class="field-grid">
+      ${fieldInput('dali3.custom_filename', 'Имя файла правила (необязательно)', d.custom_filename, { placeholder: 'btn2wb_dali3_dimming', span: 12 })}
+      ${fieldInput('dali3.step', 'Шаг диммирования, %', d.step, { type: 'number', min: 1, max: 100, span: 6 })}
+      ${fieldInput('dali3.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
+    </div>
+    ${renderDali3Mappings(d.mappings || [])}
+  </section>`;
+}
+
+function renderMotion() {
+  const d = state.config.motion;
+  return `<section class="form-card"><h2>Управление светом по движению</h2>
+    <div class="field-grid">
+      ${fieldInput('motion.custom_filename', 'Имя файла правила (необязательно)', d.custom_filename, { placeholder: 'btn2wb_motion', span: 12 })}
+      ${fieldInput('motion.presence_topic', 'Топик датчика движения', d.presence_topic, { list: 'inputTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldInput('motion.switch_topic', 'Выход света', d.switch_topic, { list: 'outputTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldInput('motion.brightness_topic', 'Топик яркости (необязательно)', d.brightness_topic, { list: 'outputTopics', placeholder: 'По умолчанию: выход + Brightness', span: 6 })}
+      ${fieldInput('motion.brightness', 'Яркость при движении, %', d.brightness, { type: 'number', min: 1, max: 100, span: 3 })}
+      ${fieldInput('motion.timeout_ms', 'Задержка выключения, мс', d.timeout_ms, { type: 'number', min: 1, span: 3 })}
+    </div>
   </section>`;
 }
 
@@ -246,7 +293,9 @@ function renderBuilder() {
   form.innerHTML = state.tab === 'relay' ? renderRelay()
     : state.tab === 'dimmer' ? renderDimmer()
       : state.tab === 'master' ? renderMaster()
-        : renderWd14();
+        : state.tab === 'wd14' ? renderWd14()
+          : state.tab === 'dali3' ? renderDali3()
+            : renderMotion();
   builderPanel.hidden = false;
   monitorPanel.hidden = true;
   previewPanel.hidden = false;
@@ -257,15 +306,20 @@ function renderBuilder() {
 
 function renderTopicList(elementId, topics, emptyText) {
   const element = document.getElementById(elementId);
-  const realTopics = topics.filter(topic => topic && topic !== 'Нет зажатых входов');
+  const realTopics = topics.filter(topic => topic && (typeof topic !== 'string' || topic !== 'Нет зажатых входов'));
   element.innerHTML = realTopics.length
-    ? realTopics.map(topic => `<button type="button" class="topic-link" data-copy="${escapeHtml(topic)}" title="Скопировать топик">${escapeHtml(topic)}</button>`).join('')
+    ? realTopics.map(item => {
+      const topic = typeof item === 'string' ? item : item.topic;
+      const hasValue = typeof item === 'object' && Object.prototype.hasOwnProperty.call(item, 'value');
+      const value = hasValue ? item.value : null;
+      return `<div class="topic-entry"><button type="button" class="topic-link" data-copy="${escapeHtml(topic)}" title="Скопировать топик">${escapeHtml(topic)}</button>${hasValue ? `<span class="state-badge ${value ? 'state-true' : 'state-false'}">${String(value)}</span>` : ''}</div>`;
+    }).join('')
     : `<span class="topic-placeholder">${escapeHtml(emptyText)}</span>`;
 }
 
 function renderMonitor(monitor = {}) {
-  renderTopicList('activeInputs', monitor.active_inputs || [], 'Нет зажатых входов');
-  renderTopicList('inputHistory', monitor.history || [], 'Нажатий пока не было');
+  renderTopicList('activeInputs', monitor.active_inputs || [], 'Нет данных о входах');
+  renderTopicList('inputHistory', monitor.history || [], 'Событий пока не было');
 }
 
 form.addEventListener('submit', event => event.preventDefault());
@@ -358,6 +412,16 @@ function handleFieldChange(target) {
   else if (target.type === 'number') value = target.value === '' ? 0 : Number(target.value);
   else value = target.value;
   setPath(state.config, path, value);
+  if (path === 'dimmer.dimmer_type') {
+    const dimmer = state.config.dimmer;
+    if (value === 'dali') {
+      if (Number(dimmer.step_percent) === 2) dimmer.step_percent = 5;
+      if (Number(dimmer.tick_ms) === 50) dimmer.tick_ms = 60;
+    } else {
+      if (Number(dimmer.step_percent) === 5) dimmer.step_percent = 2;
+      if (Number(dimmer.tick_ms) === 60) dimmer.tick_ms = 50;
+    }
+  }
   if (path === 'dimmer.input_base_topic') {
     const currentDimTopic = state.config.dimmer.dim_input_topic || '';
     const oldSuggestion = suggestedDimTopic(previousValue, state.config.dimmer.dim_event);
@@ -379,7 +443,9 @@ function handleFieldChange(target) {
 function addArrayRow(path) {
   const items = getPath(state.config, path);
   if (!Array.isArray(items)) return;
-  items.push(path === 'wd14.inputs' ? { topic: '', comment: '' } : { topic: '' });
+  if (path === 'wd14.inputs') items.push({ topic: '', comment: '' });
+  else if (path === 'dali3.mappings') items.push({ input_topic: '', group_topic: '' });
+  else items.push({ topic: '' });
   renderBuilder();
   setStatus('Есть несохранённые изменения');
 }
@@ -421,7 +487,7 @@ form.addEventListener('input', event => {
 });
 form.addEventListener('change', event => {
   handleFieldChange(event.target);
-  if (['relay.action', 'master.mode', 'dimmer.input_base_topic', 'dimmer.toggle_event', 'dimmer.dim_event'].includes(event.target.dataset.path)) {
+  if (['relay.action', 'master.mode', 'dimmer.input_base_topic', 'dimmer.toggle_event', 'dimmer.dim_event', 'dimmer.dimmer_type'].includes(event.target.dataset.path)) {
     renderBuilder();
     setStatus('Есть несохранённые изменения');
   }
