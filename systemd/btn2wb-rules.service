@@ -1,0 +1,15 @@
+[Unit]
+Description=btn2wb-rules — Конструктор правил wb-rules для Wiren Board
+After=network.target mosquitto.service wb-mqtt-confed.service wb-rules.service
+Wants=mosquitto.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/usr/lib/btn2wb-rules
+ExecStart=/usr/bin/node /usr/lib/btn2wb-rules/index.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

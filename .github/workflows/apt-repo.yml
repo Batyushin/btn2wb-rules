@@ -1,0 +1,44 @@
+name: Build DEB and Publish APT Repo
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install apt-utils
+        run: sudo apt-get update && sudo apt-get install -y dpkg-dev apt-utils
+
+      - name: Build .deb package
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Generate APT repository metadata
+        run: |
+          mkdir -p repo/pool/main
+          cp *.deb repo/pool/main/
+          cd repo
+          dpkg-scanpackages --multiversion pool/ > Packages
+          gzip -k -f Packages
+          apt-ftparchive release . > Release
+
+      - name: Publish to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./repo

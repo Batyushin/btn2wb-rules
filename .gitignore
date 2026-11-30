@@ -1,0 +1,5 @@
+node_modules/
+*.deb
+build_deb/
+.idea/
+.DS_Store
