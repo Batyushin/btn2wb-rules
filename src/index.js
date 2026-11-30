@@ -287,7 +287,7 @@ function generateRelayRule(r) {
 
   const baseName = r.custom_filename && r.custom_filename.trim()
     ? sanitizeName(r.custom_filename)
-    : `btn2wb_${sanitizeName(baseInput)}_${r.event_type}`;
+    : `btn2wb_${sanitizeName(baseInput)}_${sanitizeName(r.event_type)}`;
 
   const lines = [];
   lines.push(`// Сгенерировано автоматически в btn2wb-rules`);
@@ -353,7 +353,7 @@ function generateDimmerRule(d) {
   const stepVal = isDali ? Math.max(1, Math.round((254 * step) / 100)) : step;
 
   const lines = [];
-  lines.push(`// Сгенерировано автоматически в btn2wb-rules (Диммер: ${d.dimmer_type})`);
+  lines.push(`// Сгенерировано автоматически в btn2wb-rules (Диммер: ${safeComment(d.dimmer_type)})`);
   lines.push(`// Базовый вход: ${safeComment(baseInput)}`);
 
   if (d.toggle_event !== 'none') {
@@ -550,7 +550,7 @@ function generateWd14CountersRule(wd14) {
 }
 
 function writeRuleFile(fileObj) {
-  if (!fileObj) return false;
+  if (!fileObj || path.basename(fileObj.filename) !== fileObj.filename) return false;
   let temporaryPath = '';
   try {
     if (!fs.existsSync(RULES_DIR)) fs.mkdirSync(RULES_DIR, { recursive: true });
