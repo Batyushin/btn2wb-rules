@@ -95,10 +95,10 @@ button { color: inherit; }
   letter-spacing: -1px;
 }
 .brand strong, .brand div > span { display: block; }
-.brand strong { color: var(--sidebar-ink); font-size: 15px; }
+.brand strong { color: var(--sidebar-ink); font-size: 14px; white-space: nowrap; }
 .brand div > span { margin-top: 3px; color: var(--sidebar-muted); font-size: 12px; }
 
-.app-layout { min-height: 100vh; display: grid; grid-template-columns: 252px minmax(0, 1fr); transition: grid-template-columns .2s ease; }
+.app-layout { min-height: 100vh; display: grid; grid-template-columns: 280px minmax(0, 1fr); transition: grid-template-columns .2s ease; }
 .app-layout.sidebar-collapsed { grid-template-columns: 74px minmax(0, 1fr); }
 .sidebar {
   position: sticky;
@@ -115,7 +115,7 @@ button { color: inherit; }
   transition: padding .2s ease, background-color .18s;
 }
 .sidebar-brandline { min-height: 54px; margin: 0 8px; display: flex; align-items: center; }
-.sidebar-toolbar { margin: 15px 3px 20px; display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.sidebar-toolbar { margin: 15px 3px 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .connection-status {
   min-height: 34px;
   padding: 6px 9px;
@@ -144,6 +144,7 @@ button { color: inherit; }
   background: transparent;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color .15s, background-color .15s, color .15s;
 }
@@ -355,7 +356,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; }
   .app-layout, .app-layout.sidebar-collapsed { grid-template-columns: 1fr; }
   .sidebar { position: sticky; top: 0; width: 100%; height: auto; min-height: 0; padding: 10px 12px 8px; flex-direction: column; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); }
   .sidebar-brandline { margin: 0 4px; }
-  .sidebar-toolbar { margin: 10px 3px 4px; }
+  .sidebar-toolbar { margin: 10px 3px 4px; flex-direction: row; align-items: center; }
   .sidebar-nav { margin: 0 -12px; padding: 7px 12px 0; flex-direction: row; overflow-x: auto; border-top: 1px solid rgba(223, 229, 241, .16); }
   .nav-caption, .nav-separator, .sidebar-toggle { display: none; }
   .sidebar-bottom { margin-top: 8px; padding: 8px 3px 0; }
