@@ -27,7 +27,7 @@
 ## Установка из репозитория
 
 ```bash
-echo "deb [trusted=yes] [https://raw.githubusercontent.com/Batyushin/btn2wb-rules/gh-pages](https://raw.githubusercontent.com/Batyushin/btn2wb-rules/gh-pages) ./" > /etc/apt/sources.list.d/btn2wb-rules.list
+echo "deb [trusted=yes] https://raw.githubusercontent.com/Batyushin/btn2wb-rules/gh-pages ./" > /etc/apt/sources.list.d/btn2wb-rules.list
 apt update && apt install -y btn2wb-rules
 ```
 
