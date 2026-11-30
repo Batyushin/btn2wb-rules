@@ -111,6 +111,18 @@ function migrateLegacyTopicFields() {
 
   if (cfg.wd14) migrateTargets(cfg.wd14.inputs);
 
+  if (cfg.monitor && Object.prototype.hasOwnProperty.call(cfg.monitor, 'last_input')) {
+    delete cfg.monitor.last_input;
+    changed = true;
+  }
+
+  ['relay', 'dimmer'].forEach(section => {
+    if (cfg[section] && Object.prototype.hasOwnProperty.call(cfg[section], 'clear_only')) {
+      delete cfg[section].clear_only;
+      changed = true;
+    }
+  });
+
   if (changed) {
     saveConfig(cfg);
     console.log('[CONFIG] Старые поля MQTT-топиков объединены');
@@ -136,9 +148,8 @@ function initMonitorVirtualDevice() {
   }));
 
   const controls = [
-    { id: 'active_inputs', title: 'Зажатые сейчас входы', order: 1 },
-    { id: 'last_input', title: 'Последний сработанный вход', order: 2 },
-    { id: 'history', title: 'История нажатий', order: 3 }
+    { id: 'active_inputs', title: 'Сейчас зажаты', order: 1 },
+    { id: 'history', title: 'Последние нажатия', order: 2 }
   ];
 
   controls.forEach(c => {
@@ -150,20 +161,19 @@ function initMonitorVirtualDevice() {
     }));
   });
 
+  client.publish(`/devices/${dev}/controls/last_input/meta`, '', { retain: true, qos: 1 });
+  client.publish(`/devices/${dev}/controls/last_input`, '', { retain: true, qos: 1 });
   pub(`/devices/${dev}/controls/active_inputs`, 'Нет зажатых входов');
-  pub(`/devices/${dev}/controls/last_input`, '');
   pub(`/devices/${dev}/controls/history`, '');
 }
 
 function updateMonitorState() {
   const activeStr = activeInputs.size > 0
-    ? Array.from(activeInputs).join(' | ')
+    ? Array.from(activeInputs).join('\n')
     : 'Нет зажатых входов';
-  const lastStr = pressHistory.length > 0 ? pressHistory[0].topic : '';
-  const histStr = pressHistory.map(h => `${h.time} — ${h.topic} (${h.state})`).join('\n');
+  const histStr = pressHistory.join('\n');
 
   client.publish('/devices/btn2wb_monitor/controls/active_inputs', activeStr, { retain: true });
-  client.publish('/devices/btn2wb_monitor/controls/last_input', lastStr, { retain: true });
   client.publish('/devices/btn2wb_monitor/controls/history', histStr, { retain: true });
 
   clearTimeout(monitorDebounce);
@@ -173,11 +183,9 @@ function updateMonitorState() {
     if (!cfg.monitor) cfg.monitor = {};
     if (
       cfg.monitor.active_inputs !== activeStr ||
-      cfg.monitor.last_input !== lastStr ||
       cfg.monitor.history !== histStr
     ) {
       cfg.monitor.active_inputs = activeStr;
-      cfg.monitor.last_input = lastStr;
       cfg.monitor.history = histStr;
       saveConfig(cfg);
     }
@@ -531,12 +539,6 @@ function processConfigActions() {
         cfg.relay.targets = [];
       }
       modified = true;
-    } else if (cfg.relay.clear_only) {
-      cfg.relay.clear_only = false;
-      cfg.relay.custom_filename = '';
-      cfg.relay.input_topic = '';
-      cfg.relay.targets = [];
-      modified = true;
     }
   }
 
@@ -550,12 +552,6 @@ function processConfigActions() {
         cfg.dimmer.input_base_topic = '';
         cfg.dimmer.targets = [];
       }
-      modified = true;
-    } else if (cfg.dimmer.clear_only) {
-      cfg.dimmer.clear_only = false;
-      cfg.dimmer.custom_filename = '';
-      cfg.dimmer.input_base_topic = '';
-      cfg.dimmer.targets = [];
       modified = true;
     }
   }
@@ -691,8 +687,7 @@ client.on('message', (topic, payloadBuffer) => {
 
     if (isPressed && !wasPressed) {
       activeInputs.add(shortTopic);
-      const timeStr = new Date().toLocaleTimeString('ru-RU', { hour12: false });
-      pressHistory.unshift({ time: timeStr, topic: shortTopic, state: 'ЗАЖАТ' });
+      pressHistory.unshift(shortTopic);
       if (pressHistory.length > 10) pressHistory.pop();
       updateMonitorState();
     } else if (!isPressed && wasPressed) {

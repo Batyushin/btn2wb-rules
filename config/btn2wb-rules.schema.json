@@ -9,7 +9,7 @@
   "properties": {
     "monitor": {
       "type": "object",
-      "title": "📡 Монитор входов (Прозвонка)",
+      "title": "Монитор",
       "options": {
         "collapsed": true
       },
@@ -17,28 +17,37 @@
       "properties": {
         "active_inputs": {
           "type": "string",
-          "title": "Зажатые прямо сейчас входы",
+          "title": "Сейчас зажаты",
           "readonly": true,
-          "propertyOrder": 10
-        },
-        "last_input": {
-          "type": "string",
-          "title": "Последний сработанный топик (можно скопировать)",
-          "readonly": true,
-          "propertyOrder": 20
+          "propertyOrder": 10,
+          "format": "textarea",
+          "description": "По одному топику в строке.",
+          "options": {
+            "grid_columns": 12,
+            "inputAttributes": {
+              "rows": 2
+            }
+          }
         },
         "history": {
           "type": "string",
           "format": "textarea",
-          "title": "Последние 10 нажатий (также в реальном времени в Устройства → Монитор входов btn2wb)",
+          "title": "Последние нажатия",
           "readonly": true,
-          "propertyOrder": 30
+          "propertyOrder": 30,
+          "description": "Топики по одному в строке. Выделите нужную строку и скопируйте Ctrl+C.",
+          "options": {
+            "grid_columns": 12,
+            "inputAttributes": {
+              "rows": 10
+            }
+          }
         }
       }
     },
     "relay": {
       "type": "object",
-      "title": "💡 Вход → Реле",
+      "title": "Вход → выход",
       "options": {
         "collapsed": true
       },
@@ -47,41 +56,41 @@
         "save_rule": {
           "type": "boolean",
           "format": "checkbox",
-          "title": "💾 Сохранить в wb-rules (оставить поля для клонирования)",
+          "title": "Сохранить",
           "default": false,
-          "propertyOrder": 10
+          "propertyOrder": 10,
+          "options": {
+            "grid_columns": 6
+          }
         },
         "save_and_clear": {
           "type": "boolean",
           "format": "checkbox",
-          "title": "💾 Сохранить в wb-rules и очистить форму",
+          "title": "Сохранить и очистить",
           "default": false,
-          "propertyOrder": 20
-        },
-        "clear_only": {
-          "type": "boolean",
-          "format": "checkbox",
-          "title": "🧹 Очистить форму без сохранения",
-          "default": false,
-          "propertyOrder": 30
+          "propertyOrder": 20,
+          "options": {
+            "grid_columns": 6
+          }
         },
         "input_topic": {
           "type": "string",
-          "title": "Имя MQTT топика входа",
+          "title": "Вход",
           "default": "",
           "_format": "wb-autocomplete",
           "options": {
             "wb": {
               "data": "devices"
-            }
+            },
+            "grid_columns": 6
           },
           "pattern": "^([^/+#]+/[^/+#]+)?$",
-          "description": "Выберите канал из списка или введите вручную в формате устройство/контрол (например: wb-mr6cv3_88/Input 5).",
-          "propertyOrder": 40
+          "description": "Выберите канал или введите устройство/контрол.",
+          "propertyOrder": 30
         },
         "event_type": {
           "type": "string",
-          "title": "Событие нажатия",
+          "title": "Событие",
           "enum": [
             "single_counter",
             "double_counter",
@@ -92,20 +101,21 @@
           ],
           "options": {
             "enum_titles": [
-              "Одиночное нажатие (Single Press Counter)",
-              "Двойное нажатие (Double Press Counter)",
-              "Долгое нажатие (Long Press Counter)",
-              "Короткое + длинное (Shortlong Press Counter)",
-              "Любое переключение клавиши (Клавишный выключатель)",
-              "Замыкание контакта (Переход 0 -> 1)"
-            ]
+              "Одиночное нажатие",
+              "Двойное нажатие",
+              "Долгое нажатие",
+              "Короткое + длинное",
+              "Любое изменение",
+              "Замыкание (0 → 1)"
+            ],
+            "grid_columns": 6
           },
           "default": "single_counter",
-          "propertyOrder": 50
+          "propertyOrder": 40
         },
         "action": {
           "type": "string",
-          "title": "Действие с выходами",
+          "title": "Действие",
           "enum": [
             "toggle",
             "on",
@@ -114,43 +124,56 @@
           ],
           "options": {
             "enum_titles": [
-              "Переключить (Toggle)",
-              "Только включить (ON)",
-              "Только выключить (OFF)",
-              "Импульс (включить и выключить через N мс)"
-            ]
+              "Переключить",
+              "Включить",
+              "Выключить",
+              "Импульс"
+            ],
+            "grid_columns": 4
           },
           "default": "toggle",
-          "propertyOrder": 60
+          "propertyOrder": 50
         },
         "pulse_ms": {
           "type": "integer",
-          "title": "Длительность импульса (мс, только для режима Импульс)",
+          "title": "Импульс, мс",
           "default": 500,
-          "propertyOrder": 70
+          "propertyOrder": 60,
+          "description": "Длительность импульса для действия «Импульс».",
+          "options": {
+            "grid_columns": 4
+          }
         },
         "delay_ms": {
           "type": "integer",
-          "title": "Задержка перед выполнением (мс, 0 = сразу)",
+          "title": "Задержка, мс",
           "default": 0,
-          "propertyOrder": 80
+          "propertyOrder": 70,
+          "description": "0 — сразу.",
+          "options": {
+            "grid_columns": 4
+          }
         },
         "custom_filename": {
           "type": "string",
-          "title": "Своё имя файла (необязательно, без .js — по умолчанию по имени входа)",
-          "propertyOrder": 90
+          "title": "Имя файла",
+          "propertyOrder": 80,
+          "options": {
+            "grid_columns": 12
+          },
+          "description": "Необязательно, без .js."
         },
         "targets": {
           "type": "array",
           "format": "table",
-          "title": "Целевые реле / выходы",
-          "propertyOrder": 100,
+          "title": "Выходы",
+          "propertyOrder": 90,
           "items": {
             "type": "object",
             "properties": {
               "topic": {
                 "type": "string",
-                "title": "Топик выхода",
+                "title": "Топик",
                 "default": "",
                 "_format": "wb-autocomplete",
                 "options": {
@@ -159,20 +182,21 @@
                   }
                 },
                 "pattern": "^([^/+#]+/[^/+#]+)?$",
-                "description": "Выберите канал из списка или введите вручную в формате устройство/контрол."
+                "description": "Выберите канал или введите устройство/контрол."
               },
               "comment": {
                 "type": "string",
-                "title": "Комментарий"
+                "title": "Подпись"
               }
             }
           }
         }
-      }
+      },
+      "format": "grid"
     },
     "dimmer": {
       "type": "object",
-      "title": "🔆 Диммеры (wb-led / DALI)",
+      "title": "Диммеры",
       "options": {
         "collapsed": true
       },
@@ -181,37 +205,37 @@
         "save_rule": {
           "type": "boolean",
           "format": "checkbox",
-          "title": "💾 Сохранить в wb-rules (оставить поля для клонирования)",
+          "title": "Сохранить",
           "default": false,
-          "propertyOrder": 10
+          "propertyOrder": 10,
+          "options": {
+            "grid_columns": 6
+          }
         },
         "save_and_clear": {
           "type": "boolean",
           "format": "checkbox",
-          "title": "💾 Сохранить в wb-rules и очистить форму",
+          "title": "Сохранить и очистить",
           "default": false,
-          "propertyOrder": 20
-        },
-        "clear_only": {
-          "type": "boolean",
-          "format": "checkbox",
-          "title": "🧹 Очистить форму без сохранения",
-          "default": false,
-          "propertyOrder": 30
+          "propertyOrder": 20,
+          "options": {
+            "grid_columns": 6
+          }
         },
         "input_base_topic": {
           "type": "string",
-          "title": "Базовый топик входа",
+          "title": "Вход",
           "default": "",
           "_format": "wb-autocomplete",
           "options": {
             "wb": {
               "data": "devices"
-            }
+            },
+            "grid_columns": 6
           },
           "pattern": "^([^/+#]+/[^/+#]+)?$",
-          "description": "Выберите канал из списка или введите вручную в формате устройство/контрол (например: wb-mr6cv3_88/Input 5).",
-          "propertyOrder": 40
+          "description": "Выберите канал или введите устройство/контрол.",
+          "propertyOrder": 30
         },
         "dimmer_type": {
           "type": "string",
@@ -222,16 +246,17 @@
           ],
           "options": {
             "enum_titles": [
-              "Wiren Board LED (wb-led: Channel X + Channel X Brightness 0..100)",
-              "DALI (Group X Brightness 0..254)"
-            ]
+              "WB-LED (0–100)",
+              "DALI (0–254)"
+            ],
+            "grid_columns": 6
           },
           "default": "wb_led",
-          "propertyOrder": 50
+          "propertyOrder": 40
         },
         "toggle_event": {
           "type": "string",
-          "title": "Событие включения/выключения",
+          "title": "Включение",
           "enum": [
             "single",
             "double",
@@ -239,17 +264,18 @@
           ],
           "options": {
             "enum_titles": [
-              "Одиночное нажатие (Single Press Counter)",
-              "Двойное нажатие (Double Press Counter)",
-              "Не управлять включением (только диммирование)"
-            ]
+              "Одиночное нажатие",
+              "Двойное нажатие",
+              "Не использовать"
+            ],
+            "grid_columns": 6
           },
           "default": "single",
-          "propertyOrder": 60
+          "propertyOrder": 50
         },
         "dim_event": {
           "type": "string",
-          "title": "Событие плавного диммирования",
+          "title": "Диммирование",
           "enum": [
             "long",
             "shortlong",
@@ -257,42 +283,53 @@
           ],
           "options": {
             "enum_titles": [
-              "Длинное удержание (Long Press Counter + отпускание Input)",
-              "Короткое + длинное (Shortlong Press Counter + отпускание Input)",
-              "Не диммировать"
-            ]
+              "Долгое удержание",
+              "Короткое + длинное",
+              "Не использовать"
+            ],
+            "grid_columns": 6
           },
           "default": "long",
-          "propertyOrder": 70
+          "propertyOrder": 60
         },
         "step_percent": {
           "type": "integer",
-          "title": "Шаг диммирования за тик (%)",
+          "title": "Шаг, %",
           "default": 2,
-          "propertyOrder": 80
+          "propertyOrder": 70,
+          "options": {
+            "grid_columns": 6
+          }
         },
         "tick_ms": {
           "type": "integer",
-          "title": "Интервал тика (мс)",
+          "title": "Интервал, мс",
           "default": 50,
-          "propertyOrder": 90
+          "propertyOrder": 80,
+          "options": {
+            "grid_columns": 6
+          }
         },
         "custom_filename": {
           "type": "string",
-          "title": "Своё имя файла (необязательно, без .js)",
-          "propertyOrder": 100
+          "title": "Имя файла",
+          "propertyOrder": 90,
+          "options": {
+            "grid_columns": 12
+          },
+          "description": "Необязательно, без .js."
         },
         "targets": {
           "type": "array",
           "format": "table",
-          "title": "Каналы диммеров (wb-led_50/Channel 2 или dali_logic_lite_ps_x1_1/Group 1 Brightness)",
-          "propertyOrder": 110,
+          "title": "Каналы диммеров",
+          "propertyOrder": 100,
           "items": {
             "type": "object",
             "properties": {
               "topic": {
                 "type": "string",
-                "title": "Топик канала диммера",
+                "title": "Топик",
                 "default": "",
                 "_format": "wb-autocomplete",
                 "options": {
@@ -301,20 +338,21 @@
                   }
                 },
                 "pattern": "^([^/+#]+/[^/+#]+)?$",
-                "description": "Выберите канал из списка или введите вручную в формате устройство/контрол."
+                "description": "Выберите канал или введите устройство/контрол."
               },
               "comment": {
                 "type": "string",
-                "title": "Комментарий"
+                "title": "Подпись"
               }
             }
           }
         }
-      }
+      },
+      "format": "grid"
     },
     "master": {
       "type": "object",
-      "title": "🛑 Мастер-выключатели",
+      "title": "Мастер-выключатели",
       "options": {
         "collapsed": true
       },
@@ -323,67 +361,83 @@
         "discover_outputs": {
           "type": "boolean",
           "format": "checkbox",
-          "title": "🔍 Подтянуть все реле, wb-led и DALI из MQTT во все списки ниже",
+          "title": "Обновить список выходов",
           "default": false,
           "propertyOrder": 10
         },
         "global_master": {
           "type": "object",
-          "title": "Глобальный мастер-выключатель (Выключить весь дом)",
+          "title": "Весь дом",
           "propertyOrder": 20,
           "properties": {
             "save_rule": {
               "type": "boolean",
               "format": "checkbox",
-              "title": "💾 Сохранить глобальный мастер в wb-rules",
+              "title": "Сохранить",
               "default": false,
-              "propertyOrder": 10
+              "propertyOrder": 10,
+              "options": {
+                "grid_columns": 6
+              }
             },
             "select_all": {
               "type": "boolean",
               "format": "checkbox",
-              "title": "✅ Отметить все галочки",
+              "title": "Все",
               "default": false,
-              "propertyOrder": 20
+              "propertyOrder": 20,
+              "options": {
+                "grid_columns": 3
+              }
             },
             "deselect_all": {
               "type": "boolean",
               "format": "checkbox",
-              "title": "⬜ Снять все галочки",
+              "title": "Ничего",
               "default": false,
-              "propertyOrder": 30
+              "propertyOrder": 30,
+              "options": {
+                "grid_columns": 3
+              }
             },
             "clear_only": {
               "type": "boolean",
               "format": "checkbox",
-              "title": "🧹 Очистить список выходов",
+              "title": "Очистить список",
               "default": false,
-              "propertyOrder": 40
+              "propertyOrder": 40,
+              "options": {
+                "grid_columns": 6
+              }
             },
             "trigger_topic": {
               "type": "string",
-              "title": "Топик кнопки запуска",
+              "title": "Кнопка запуска",
               "default": "",
               "_format": "wb-autocomplete",
               "options": {
                 "wb": {
                   "data": "devices"
-                }
+                },
+                "grid_columns": 6
               },
               "pattern": "^([^/+#]+/[^/+#]+)?$",
-              "description": "Выберите канал из списка или введите вручную в формате устройство/контрол, включая суффикс события при необходимости.",
+              "description": "Формат: устройство/контрол. Можно указать счётчик нажатий.",
               "propertyOrder": 48
             },
             "delay_sec": {
               "type": "integer",
-              "title": "Задержка перед отключением (секунд, 0 = мгновенно)",
+              "title": "Задержка, сек",
               "default": 0,
-              "propertyOrder": 60
+              "propertyOrder": 60,
+              "options": {
+                "grid_columns": 6
+              }
             },
             "outputs": {
               "type": "array",
               "format": "table",
-              "title": "Нагрузки для отключения (снимите галочки с холодильника, котла и роутера)",
+              "title": "Выходы",
               "propertyOrder": 70,
               "items": {
                 "type": "object",
@@ -395,7 +449,15 @@
                   },
                   "topic": {
                     "type": "string",
-                    "title": "Топик"
+                    "title": "Топик",
+                    "_format": "wb-autocomplete",
+                    "options": {
+                      "wb": {
+                        "data": "devices"
+                      }
+                    },
+                    "pattern": "^([^/+#]+/[^/+#]+)?$",
+                    "description": "Выберите канал или введите устройство/контрол."
                   },
                   "kind": {
                     "type": "string",
@@ -413,57 +475,72 @@
                   },
                   "comment": {
                     "type": "string",
-                    "title": "Описание"
+                    "title": "Подпись"
                   }
                 }
               }
             }
-          }
+          },
+          "format": "grid"
         },
         "local_masters": {
           "type": "array",
-          "title": "Локальные мастер-выключатели (Комнаты / Этажи / Зоны)",
+          "title": "Зоны",
           "propertyOrder": 30,
           "items": {
             "type": "object",
-            "title": "Локальный мастер",
-            "headerTemplate": "{{ self.name || 'Локальный мастер #' + i1 }}",
+            "title": "Зона",
+            "headerTemplate": "{{ self.name || 'Зона #' + i1 }}",
             "properties": {
               "name": {
                 "type": "string",
-                "title": "Название зоны (например: master_bedroom или 1_floor)",
-                "propertyOrder": 10
+                "title": "Название",
+                "propertyOrder": 10,
+                "options": {
+                  "grid_columns": 6
+                },
+                "description": "Например: спальня или второй этаж."
               },
               "save_rule": {
                 "type": "boolean",
                 "format": "checkbox",
-                "title": "💾 Сохранить этот локальный мастер в wb-rules",
+                "title": "Сохранить",
                 "default": false,
-                "propertyOrder": 20
+                "propertyOrder": 20,
+                "options": {
+                  "grid_columns": 6
+                }
               },
               "select_all": {
                 "type": "boolean",
                 "format": "checkbox",
-                "title": "✅ Отметить все галочки",
+                "title": "Все",
                 "default": false,
-                "propertyOrder": 30
+                "propertyOrder": 30,
+                "options": {
+                  "grid_columns": 3
+                }
               },
               "deselect_all": {
                 "type": "boolean",
                 "format": "checkbox",
-                "title": "⬜ Снять все галочки",
+                "title": "Ничего",
                 "default": false,
-                "propertyOrder": 40
+                "propertyOrder": 40,
+                "options": {
+                  "grid_columns": 3
+                }
               },
               "trigger_topic": {
                 "type": "string",
-                "title": "Топик кнопки запуска",
+                "title": "Кнопка запуска",
                 "default": "",
                 "_format": "wb-autocomplete",
                 "options": {
                   "wb": {
                     "data": "devices"
-                  }
+                  },
+                  "grid_columns": 6
                 },
                 "pattern": "^([^/+#]+/[^/+#]+)?$",
                 "description": "Выберите канал из списка или введите вручную в формате устройство/контрол, включая суффикс события при необходимости.",
@@ -472,7 +549,7 @@
               "outputs": {
                 "type": "array",
                 "format": "table",
-                "title": "Нагрузки зоны",
+                "title": "Выходы",
                 "propertyOrder": 60,
                 "items": {
                   "type": "object",
@@ -484,7 +561,15 @@
                     },
                     "topic": {
                       "type": "string",
-                      "title": "Топик"
+                      "title": "Топик",
+                      "_format": "wb-autocomplete",
+                      "options": {
+                        "wb": {
+                          "data": "devices"
+                        }
+                      },
+                      "pattern": "^([^/+#]+/[^/+#]+)?$",
+                      "description": "Выберите канал или введите устройство/контрол."
                     },
                     "kind": {
                       "type": "string",
@@ -502,20 +587,21 @@
                     },
                     "comment": {
                       "type": "string",
-                      "title": "Описание"
+                      "title": "Подпись"
                     }
                   }
                 }
               }
-            }
+            },
+            "format": "grid"
           }
         }
       }
     },
     "wd14": {
       "type": "object",
-      "title": "⏱ Входы WD-14 (Таймеры)",
-      "description": "Создаёт виртуальные счётчики Single / Double / Long Press Counter для модулей сухих контактов WBIO-DI-WD-14 (wb-gpio/EXT*_IN*), чтобы использовать их наравне с релейными входами.",
+      "title": "WD-14",
+      "description": "Счётчики одиночных, двойных и долгих нажатий для входов WBIO-DI-WD-14.",
       "options": {
         "collapsed": true
       },
@@ -524,7 +610,7 @@
         "save_rule": {
           "type": "boolean",
           "format": "checkbox",
-          "title": "💾 Сгенерировать виртуальные счётчики WD-14 в wb-rules",
+          "title": "Сгенерировать счётчики",
           "default": false,
           "propertyOrder": 10
         },
