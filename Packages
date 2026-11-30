@@ -4,10 +4,10 @@ Architecture: all
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Depends: nodejs, mosquitto, wb-rules, wb-mqtt-serial
 Filename: pool/main/btn2wb-rules_2.1.0_all.deb
-Size: 1116726
-MD5sum: 645affef52485c7259832d80914e6f03
-SHA1: f0750c0d7faf4b01f0063c5576176ba4ea2834f6
-SHA256: 648f161d5dde58c537d588e2c78b369ef1615df9748ba6a09cb19b186e51678e
+Size: 1116958
+MD5sum: 60dcc2735e1cc3ddd167a03f9f27f2d5
+SHA1: 5f48ff5306540f519fe24a423316dc772b339c62
+SHA256: 6827221a3b33f72f04e953cd33384751e0337f202f4e2adc8d77bc0124e74e20
 Section: misc
 Priority: optional
 Description: Visual constructor of native wb-rules scripts for Wiren Board
