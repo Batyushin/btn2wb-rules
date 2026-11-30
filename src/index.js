@@ -250,7 +250,7 @@ function collectDevicesFromTopic(device, control) {
   let kind = '';
   if (/^wb-mr|^wb-mrm|^wb-mdm/.test(device) && /^K\d+$/.test(control)) {
     kind = 'switch';
-  } else if (/^wb-led/.test(device) && /^Channel \d+$/.test(control)) {
+  } else if (/^wb-led/.test(device) && (/^Channel \d+$/.test(control) || /^CCT\d+$/.test(control))) {
     kind = 'switch';
   } else if (/^dali_/.test(device) && /Brightness$/.test(control)) {
     kind = 'dimmer_0';
