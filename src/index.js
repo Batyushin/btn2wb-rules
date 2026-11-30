@@ -178,14 +178,15 @@ function initMonitorVirtualDevice() {
 
   client.publish(`/devices/${dev}/controls/last_input/meta`, '', { retain: true, qos: 1 });
   client.publish(`/devices/${dev}/controls/last_input`, '', { retain: true, qos: 1 });
-  pub(`/devices/${dev}/controls/active_inputs`, 'Нет данных о входах');
+  pub(`/devices/${dev}/controls/active_inputs`, 'Нет активных входов');
   pub(`/devices/${dev}/controls/history`, '');
 }
 
 function updateMonitorState() {
-  const activeStr = inputStates.size > 0
-    ? Array.from(inputStates, ([topic, value]) => `${topic} — ${value}`).join('\n')
-    : 'Нет данных о входах';
+  const activeTopics = Array.from(inputStates).filter(([, value]) => value);
+  const activeStr = activeTopics.length > 0
+    ? activeTopics.map(([topic]) => `${topic} — true`).join('\n')
+    : 'Нет активных входов';
   const histStr = inputHistory.map(event => `${event.topic} — ${event.value}`).join('\n');
 
   client.publish('/devices/btn2wb_monitor/controls/active_inputs', activeStr, { retain: true });
@@ -587,6 +588,29 @@ function generateMotionRule(data) {
   return { filename: filename + '.js', code: lines.join('\n') };
 }
 
+function inferCustomRuleFilename(code) {
+  const inputMatch = code.match(/(?:var|let|const)\s+[\w$]*(?:input|presence|sensor|trigger)[\w$]*\s*=\s*(['"])([^'"\r\n]+)\1/i);
+  const eventMatch = code.match(/whenChanged\s*:\s*(['"])([^'"\r\n]+)\1/i);
+  const inputTopic = (inputMatch && inputMatch[2]) || (eventMatch && eventMatch[2]) || '';
+  if (inputTopic.includes('/')) return 'btn2wb_custom_' + sanitizeName(inputTopic);
+
+  const ruleMatch = code.match(/defineRule\s*\(\s*(['"])([^'"\r\n]+)\1/i);
+  if (ruleMatch && ruleMatch[2]) return 'btn2wb_custom_' + sanitizeName(ruleMatch[2]);
+
+  let hash = 2166136261;
+  for (let i = 0; i < code.length; i++) hash = Math.imul(hash ^ code.charCodeAt(i), 16777619);
+  return 'btn2wb_custom_code_' + (hash >>> 0).toString(36);
+}
+
+function generateCustomRule(data) {
+  const code = typeof data.code === 'string' ? data.code.trim() : '';
+  if (!code) return null;
+  const baseName = data.custom_filename && data.custom_filename.trim()
+    ? sanitizeName(data.custom_filename)
+    : inferCustomRuleFilename(code);
+  return { filename: baseName + '.js', code: code + '\n' };
+}
+
 function generateMasterRule(masterObj, isGlobal, index) {
   const outputs = (masterObj.outputs || []).filter(o => o.enabled && o.topic && o.topic.trim());
   if (outputs.length === 0) return null;
@@ -759,6 +783,10 @@ function collectGeneratedRules(cfg) {
     const rule = generateMotionRule(cfg.motion);
     if (rule) rules.push(rule);
   }
+  if (cfg.custom) {
+    const rule = generateCustomRule(cfg.custom);
+    if (rule) rules.push(rule);
+  }
   if (cfg.master) {
     if (cfg.master.mode === 'global') {
       const rule = generateMasterRule(cfg.master.global_master, true, 0);
@@ -917,6 +945,11 @@ function processConfigActions() {
     actionResults.push(writeRuleAction(generateMotionRule(cfg.motion)));
     modified = true;
   }
+  if (cfg.custom && cfg.custom.save_rule) {
+    cfg.custom.save_rule = false;
+    actionResults.push(writeRuleAction(generateCustomRule(cfg.custom)));
+    modified = true;
+  }
 
   modified = updateRulePreview(cfg) || modified;
   if (actionResults.length) {
@@ -931,7 +964,7 @@ function processConfigActions() {
   }
 }
 
-const BUILDER_TABS = new Set(['relay', 'dimmer', 'master', 'wd14', 'dali3', 'motion']);
+const BUILDER_TABS = new Set(['relay', 'dimmer', 'master', 'wd14', 'dali3', 'motion', 'custom']);
 
 function getRuleFiles(tab, data) {
   if (tab === 'relay') {
@@ -948,6 +981,10 @@ function getRuleFiles(tab, data) {
   }
   if (tab === 'motion') {
     const rule = generateMotionRule(data);
+    return rule ? [rule] : [];
+  }
+  if (tab === 'custom') {
+    const rule = generateCustomRule(data);
     return rule ? [rule] : [];
   }
   if (tab === 'wd14') {
@@ -1051,6 +1088,11 @@ function getDefaultBuilder(tab) {
       brightness: 100,
       timeout_ms: 5000
     },
+    custom: {
+      save_rule: false,
+      custom_filename: '',
+      code: ''
+    },
     master: {
       mode: 'global',
       global_master: {
@@ -1090,7 +1132,7 @@ function clearActionFlags(tab, data) {
   if (tab === 'relay' || tab === 'dimmer') {
     result.save_rule = false;
     result.save_and_clear = false;
-  } else if (tab === 'wd14' || tab === 'dali3' || tab === 'motion') {
+  } else if (tab === 'wd14' || tab === 'dali3' || tab === 'motion' || tab === 'custom') {
     result.save_rule = false;
   } else if (tab === 'master') {
     result.discover_outputs = false;
@@ -1146,7 +1188,9 @@ function readJsonBody(req) {
 
 function getMonitorState() {
   return {
-    active_inputs: Array.from(inputStates, ([topic, value]) => ({ topic, value })),
+    active_inputs: Array.from(inputStates)
+      .filter(([, value]) => value)
+      .map(([topic]) => ({ topic, value: true })),
     history: inputHistory.slice(0, 10)
   };
 }

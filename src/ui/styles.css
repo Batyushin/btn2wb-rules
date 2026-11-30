@@ -147,6 +147,8 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; }
 }
 .field input::placeholder, .row-input::placeholder { color: #a7b2aa; }
 .field input[type="number"] { appearance: textfield; }
+.code-editor { width: 100%; min-height: 360px; padding: 13px 14px; border: 1px solid #d8e1da; border-radius: 8px; outline: none; color: #29372e; background: #fff; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+.code-editor:focus { border-color: #8fd168; box-shadow: 0 0 0 3px rgba(100, 197, 29, .13); }
 .inline-note { margin-top: 7px; color: var(--muted); font-size: 12px; }
 
 .list-section { margin-top: 20px; }

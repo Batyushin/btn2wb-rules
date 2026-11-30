@@ -7,7 +7,8 @@ const defaults = {
   master: { mode: 'global', global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [{ name: '', trigger_topic: '', outputs: [] }] },
   wd14: { custom_filename: '', double_press_ms: 300, long_press_ms: 800, inputs: [] },
   dali3: { custom_filename: '', step: 3, tick_ms: 100, mappings: [] },
-  motion: { custom_filename: '', presence_topic: '', switch_topic: '', brightness_topic: '', brightness: 100, timeout_ms: 5000 }
+  motion: { custom_filename: '', presence_topic: '', switch_topic: '', brightness_topic: '', brightness: 100, timeout_ms: 5000 },
+  custom: { custom_filename: '', code: '' }
 };
 
 const tabInfo = {
@@ -16,7 +17,8 @@ const tabInfo = {
   master: { title: 'Мастеры', description: 'Настройте один мастер за раз. Для следующей зоны очистите форму и соберите новое правило.' },
   wd14: { title: 'WBIO-DI-WD-14', description: 'Создайте счётчики одиночных, двойных и долгих нажатий.' },
   dali3: { title: 'Диммирование WB-DALI3', description: 'Свяжите входы с группами DALI и настройте общее диммирование.' },
-  motion: { title: 'Датчик движения', description: 'Включайте свет при движении и выключайте после заданной паузы.' }
+  motion: { title: 'Датчик движения', description: 'Включайте свет при движении и выключайте после заданной паузы.' },
+  custom: { title: 'Пустой сценарий', description: 'Вставьте готовый код wb-rules, проверьте имя файла и сохраните его на контроллер.' }
 };
 
 const form = document.getElementById('builderForm');
@@ -107,6 +109,16 @@ function refreshDatalists() {
   document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs);
   document.getElementById('discreteInputTopics').innerHTML = deviceOptions(state.discreteInputs);
   document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
+  const dimmerInputBases = state.inputs.slice();
+  const selectedDimmerInput = state.config.dimmer && state.config.dimmer.input_base_topic;
+  if (selectedDimmerInput && !dimmerInputBases.some(item => item.topic === selectedDimmerInput)) {
+    dimmerInputBases.push({ topic: selectedDimmerInput, title: selectedDimmerInput });
+  }
+  const dimmerEventTopics = dimmerInputBases.flatMap(item => [
+    { topic: item.topic + ' Long Press Counter', title: (item.title || item.topic) + ' — Долгое нажатие' },
+    { topic: item.topic + ' Shortlong Press Counter', title: (item.title || item.topic) + ' — Короткое + длинное' }
+  ]);
+  document.getElementById('dimmerEventTopics').innerHTML = deviceOptions(dimmerEventTopics);
 }
 
 function suggestedDimTopic(baseTopic, eventType) {
@@ -181,7 +193,7 @@ function renderDimmer() {
       ${fieldSelect('dimmer.toggle_event', 'Событие включения', d.toggle_event, [['single', 'Одиночное нажатие'], ['double', 'Двойное нажатие'], ['none', 'Не использовать']], 6)}
       ${fieldSelect('dimmer.dim_event', 'Событие диммирования', d.dim_event, [['long', 'Долгое удержание'], ['shortlong', 'Короткое + длинное'], ['none', 'Не использовать']], 6)}
       <label class="field span-6"><span>Топик переключения</span><input type="text" value="${escapeHtml(suggestedToggleTopic(d.input_base_topic, d.toggle_event))}" readonly></label>
-      ${fieldInput('dimmer.dim_input_topic', 'Топик для диммирования', d.dim_input_topic || suggestedDimTopic(d.input_base_topic, d.dim_event), { placeholder: 'Автоматически подставляется топик долгого нажатия', span: 6 })}
+      ${fieldInput('dimmer.dim_input_topic', 'Топик для диммирования', d.dim_input_topic || suggestedDimTopic(d.input_base_topic, d.dim_event), { list: 'dimmerEventTopics', placeholder: 'Выберите долгое нажатие или введите топик', span: 6 })}
       ${fieldInput('dimmer.step_percent', 'Шаг изменения за тик', d.step_percent, { type: 'number', min: 1, max: 100, span: 6 })}
       ${fieldInput('dimmer.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
     </div>
@@ -286,6 +298,17 @@ function renderMotion() {
   </section>`;
 }
 
+function renderCustom() {
+  const d = state.config.custom;
+  return `<section class="form-card"><h2>Код сценария</h2>
+    <div class="field-grid">
+      ${fieldInput('custom.custom_filename', 'Имя файла правила (необязательно)', d.custom_filename, { placeholder: 'Автоматически определяется по коду', span: 12 })}
+      <label class="field span-12"><span>Вставьте код правила wb-rules</span><textarea class="code-editor" data-path="custom.code" spellcheck="false" placeholder="defineRule('my_rule', { ... });">${escapeHtml(d.code || '')}</textarea></label>
+    </div>
+    <p class="inline-note">Имя файла берётся из топика входа, затем из имени defineRule. Если их нет, оно строится по отпечатку кода.</p>
+  </section>`;
+}
+
 function renderBuilder() {
   const info = tabInfo[state.tab];
   document.getElementById('pageTitle').textContent = info.title;
@@ -295,7 +318,8 @@ function renderBuilder() {
       : state.tab === 'master' ? renderMaster()
         : state.tab === 'wd14' ? renderWd14()
           : state.tab === 'dali3' ? renderDali3()
-            : renderMotion();
+            : state.tab === 'motion' ? renderMotion()
+              : renderCustom();
   builderPanel.hidden = false;
   monitorPanel.hidden = true;
   previewPanel.hidden = false;
@@ -306,7 +330,7 @@ function renderBuilder() {
 
 function renderTopicList(elementId, topics, emptyText) {
   const element = document.getElementById(elementId);
-  const realTopics = topics.filter(topic => topic && (typeof topic !== 'string' || topic !== 'Нет зажатых входов'));
+  const realTopics = topics.filter(topic => topic && (typeof topic !== 'string' || !['Нет зажатых входов', 'Нет активных входов'].includes(topic)));
   element.innerHTML = realTopics.length
     ? realTopics.map(item => {
       const topic = typeof item === 'string' ? item : item.topic;
@@ -318,7 +342,7 @@ function renderTopicList(elementId, topics, emptyText) {
 }
 
 function renderMonitor(monitor = {}) {
-  renderTopicList('activeInputs', monitor.active_inputs || [], 'Нет данных о входах');
+  renderTopicList('activeInputs', monitor.active_inputs || [], 'Нет активных входов');
   renderTopicList('inputHistory', monitor.history || [], 'Событий пока не было');
 }
 

@@ -29,6 +29,7 @@
         <button class="nav-item" data-tab="motion" type="button"><span class="nav-icon">⌁</span>Датчик движения</button>
         <button class="nav-item" data-tab="master" type="button"><span class="nav-icon">⌂</span>Мастеры</button>
         <button class="nav-item" data-tab="wd14" type="button"><span class="nav-icon">▦</span>WBIO-DI-WD-14</button>
+        <button class="nav-item" data-tab="custom" type="button"><span class="nav-icon">{ }</span>Пустой сценарий</button>
         <div class="nav-separator"></div>
         <button class="nav-item" data-tab="monitor" type="button"><span class="nav-icon">◉</span>Монитор входов</button>
       </nav>
@@ -58,7 +59,7 @@
           <div class="monitor-grid">
             <section class="panel monitor-card">
               <div class="panel-heading">
-                <div><p class="eyebrow">ТЕКУЩИЕ ЗНАЧЕНИЯ</p><h2>Входы</h2></div>
+                <div><p class="eyebrow">СЕЙЧАС</p><h2>Активные входы</h2></div>
               </div>
               <div id="activeInputs" class="topic-list"></div>
             </section>
@@ -124,6 +125,7 @@
     <datalist id="inputTopics"></datalist>
     <datalist id="discreteInputTopics"></datalist>
     <datalist id="outputTopics"></datalist>
+    <datalist id="dimmerEventTopics"></datalist>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
