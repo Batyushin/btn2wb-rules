@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="1.0.0"
+PKG_VER="1.0.1"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
@@ -46,9 +46,7 @@ set -e
 systemctl daemon-reload
 systemctl enable btn2wb-rules.service
 systemctl restart btn2wb-rules.service
-if systemctl is-active --quiet wb-mqtt-confed; then
-  systemctl restart wb-mqtt-confed
-fi
+systemctl restart wb-mqtt-confed.service || true
 exit 0
 EOF
 chmod 755 "${BUILD_DIR}/DEBIAN/postinst"
@@ -68,9 +66,7 @@ cat <<'EOF' > "${BUILD_DIR}/DEBIAN/postrm"
 #!/bin/sh
 set -e
 systemctl daemon-reload
-if systemctl is-active --quiet wb-mqtt-confed; then
-  systemctl restart wb-mqtt-confed
-fi
+systemctl restart wb-mqtt-confed.service || true
 if [ "$1" = "purge" ]; then
   rm -f /etc/btn2wb-rules.conf
 fi
@@ -78,6 +74,7 @@ exit 0
 EOF
 chmod 755 "${BUILD_DIR}/DEBIAN/postrm"
 
-dpkg-deb --build "${BUILD_DIR}" "${PKG_NAME}_${PKG_VER}_all.deb"
+chown -R root:root "${BUILD_DIR}" 2>/dev/null || true
+dpkg-deb --root-owner-group --build "${BUILD_DIR}" "${PKG_NAME}_${PKG_VER}_all.deb"
 rm -rf "${BUILD_DIR}"
 echo "Готово! Собран пакет: ${PKG_NAME}_${PKG_VER}_all.deb"

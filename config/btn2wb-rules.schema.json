@@ -2,6 +2,10 @@
   "type": "object",
   "title": "Конструктор правил wb-rules (btn2wb-rules)",
   "description": "Генератор нативных скриптов /etc/wb-rules/ для кнопок, диммеров wb-led/DALI, мастер-выключателей и модулей WD-14. Автор: Дмитрий Батюшин (@red_ik) — github.com/Batyushin/btn2wb-rules",
+  "configFile": {
+    "path": "/etc/btn2wb-rules.conf",
+    "service": "btn2wb-rules"
+  },
   "format": "tabs",
   "properties": {
     "monitor": {
