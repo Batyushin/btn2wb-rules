@@ -1307,14 +1307,14 @@ async function handleUiRequest(req, res) {
     return res.end();
   }
   const asset = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-  if (!['index.html', 'app.js', 'styles.css'].includes(asset)) {
+  if (!['index.html', 'app.js', 'styles.css', 'theme.js'].includes(asset)) {
     res.writeHead(404);
     return res.end('Not found');
   }
   const assetPath = path.join(UI_DIR, asset);
   try {
     const content = fs.readFileSync(assetPath);
-    const types = { 'index.html': 'text/html; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8', 'styles.css': 'text/css; charset=utf-8' };
+    const types = { 'index.html': 'text/html; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8', 'styles.css': 'text/css; charset=utf-8', 'theme.js': 'text/javascript; charset=utf-8' };
     res.writeHead(200, {
       'Content-Type': types[asset],
       'Content-Length': content.length,

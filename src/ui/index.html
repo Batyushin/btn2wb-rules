@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="color-scheme" content="light">
+    <meta name="color-scheme" content="light dark">
     <title>Конструктор правил wb-rules</title>
     <link rel="stylesheet" href="/styles.css">
+    <script src="/theme.js"></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -17,21 +18,31 @@
           <span>btn2wb-rules</span>
         </div>
       </div>
-      <div id="connectionStatus" class="connection-status">Подключаемся…</div>
+      <div class="topbar-actions">
+        <button id="themeToggle" class="theme-toggle" type="button" aria-label="Включить тёмную тему" title="Включить тёмную тему">
+          <span id="themeIcon" aria-hidden="true">☾</span><span id="themeLabel">Тёмная тема</span>
+        </button>
+        <div id="connectionStatus" class="connection-status">Подключаемся…</div>
+      </div>
     </header>
 
     <div class="app-layout">
       <nav class="sidebar" aria-label="Разделы конструктора">
-        <div class="nav-caption">КОНСТРУКТОРЫ</div>
-        <button class="nav-item active" data-tab="relay" type="button"><span class="nav-icon">↔</span>Вход → выход</button>
-        <button class="nav-item" data-tab="dimmer" type="button"><span class="nav-icon">◐</span>Диммер</button>
-        <button class="nav-item" data-tab="dali3" type="button"><span class="nav-icon">◉</span>WB-DALI3</button>
-        <button class="nav-item" data-tab="motion" type="button"><span class="nav-icon">⌁</span>Датчик движения</button>
-        <button class="nav-item" data-tab="master" type="button"><span class="nav-icon">⌂</span>Мастеры</button>
-        <button class="nav-item" data-tab="wd14" type="button"><span class="nav-icon">▦</span>WBIO-DI-WD-14</button>
-        <button class="nav-item" data-tab="custom" type="button"><span class="nav-icon">{ }</span>Пустой сценарий</button>
+        <div class="sidebar-head">
+          <div class="nav-caption">КОНСТРУКТОРЫ</div>
+          <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Свернуть меню" title="Свернуть меню" aria-expanded="true">
+            <span aria-hidden="true">‹</span>
+          </button>
+        </div>
+        <button class="nav-item active" data-tab="relay" type="button" aria-label="Вход → выход" title="Вход → выход"><span class="nav-icon" aria-hidden="true">↔</span><span class="nav-label">Вход → выход</span></button>
+        <button class="nav-item" data-tab="dimmer" type="button" aria-label="Диммер" title="Диммер"><span class="nav-icon" aria-hidden="true">◐</span><span class="nav-label">Диммер</span></button>
+        <button class="nav-item" data-tab="dali3" type="button" aria-label="WB-DALI3" title="WB-DALI3"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">WB-DALI3</span></button>
+        <button class="nav-item" data-tab="motion" type="button" aria-label="Датчик движения" title="Датчик движения"><span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-label">Датчик движения</span></button>
+        <button class="nav-item" data-tab="master" type="button" aria-label="Мастеры" title="Мастеры"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Мастеры</span></button>
+        <button class="nav-item" data-tab="wd14" type="button" aria-label="WBIO-DI-WD-14" title="WBIO-DI-WD-14"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">WBIO-DI-WD-14</span></button>
+        <button class="nav-item" data-tab="custom" type="button" aria-label="Пустой сценарий" title="Пустой сценарий"><span class="nav-icon" aria-hidden="true">{ }</span><span class="nav-label">Пустой сценарий</span></button>
         <div class="nav-separator"></div>
-        <button class="nav-item" data-tab="monitor" type="button"><span class="nav-icon">◉</span>Монитор входов</button>
+        <button class="nav-item" data-tab="monitor" type="button" aria-label="Монитор входов" title="Монитор входов"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Монитор входов</span></button>
       </nav>
 
       <main class="content">

@@ -33,6 +33,41 @@ const saveButton = document.getElementById('saveButton');
 const clearButton = document.getElementById('clearButton');
 const actionStatus = document.getElementById('actionStatus');
 const connectionStatus = document.getElementById('connectionStatus');
+const themeToggle = document.getElementById('themeToggle');
+const themeIcon = document.getElementById('themeIcon');
+const themeLabel = document.getElementById('themeLabel');
+const sidebarToggle = document.getElementById('sidebarToggle');
+const appLayout = document.querySelector('.app-layout');
+
+function setTheme(theme, persist = true) {
+  const activeTheme = theme === 'dark' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = activeTheme;
+  document.querySelector('meta[name="color-scheme"]').content = activeTheme;
+  const nextThemeLabel = activeTheme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+  const nextThemeAction = activeTheme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему';
+  themeIcon.textContent = activeTheme === 'dark' ? '☀' : '☾';
+  themeLabel.textContent = nextThemeLabel;
+  themeToggle.setAttribute('aria-label', nextThemeAction);
+  themeToggle.title = nextThemeAction;
+  if (persist) {
+    try { localStorage.setItem('btn2wb-rules-theme', activeTheme); } catch (_) {}
+  }
+}
+
+function setSidebarCollapsed(collapsed, persist = true) {
+  appLayout.classList.toggle('sidebar-collapsed', collapsed);
+  const action = collapsed ? 'Развернуть меню' : 'Свернуть меню';
+  sidebarToggle.setAttribute('aria-expanded', String(!collapsed));
+  sidebarToggle.setAttribute('aria-label', action);
+  sidebarToggle.title = action;
+  if (persist) {
+    try { localStorage.setItem('btn2wb-rules-sidebar-collapsed', String(collapsed)); } catch (_) {}
+  }
+}
+
+setTheme(document.documentElement.dataset.theme, false);
+try { setSidebarCollapsed(localStorage.getItem('btn2wb-rules-sidebar-collapsed') === 'true', false); }
+catch (_) { setSidebarCollapsed(false, false); }
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -510,6 +545,8 @@ async function refreshMonitor() {
 }
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+sidebarToggle.addEventListener('click', () => setSidebarCollapsed(!appLayout.classList.contains('sidebar-collapsed')));
 
 form.addEventListener('input', event => {
   if (event.target.tagName !== 'SELECT') handleFieldChange(event.target);
