@@ -168,7 +168,7 @@ h2 { margin: 0; font-size: 17px; font-weight: 650; }
 .empty-list { padding: 14px; border: 1px dashed #dce5de; border-radius: 9px; color: #8a988e; font-size: 13px; text-align: center; }
 .button-small { min-height: 34px; padding: 0 11px; border: 1px solid #dce5de; border-radius: 8px; color: #526158; background: #fff; font-size: 12px; font-weight: 620; cursor: pointer; }
 .button-small:hover { border-color: #b7dba2; color: var(--accent-dark); background: #fbfef9; }
-.row-actions { display: flex; gap: 6px; }
+.row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 
 .master-card { margin-top: 14px; padding: 17px; border: 1px solid #e6ece7; border-radius: 10px; background: #fcfdfc; }
 .master-card:first-child { margin-top: 0; }

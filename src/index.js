@@ -775,6 +775,32 @@ function getRuleFiles(tab, data) {
   return [];
 }
 
+function validateBuilderTopics(tab, data) {
+  const topics = [];
+  const addTopic = value => {
+    if (typeof value === 'string' && value.trim()) topics.push(value.trim());
+  };
+  if (tab === 'relay') {
+    addTopic(data.input_topic);
+    (data.targets || []).forEach(target => addTopic(target.topic));
+  } else if (tab === 'dimmer') {
+    addTopic(data.input_base_topic);
+    (data.targets || []).forEach(target => addTopic(target.topic));
+  } else if (tab === 'wd14') {
+    (data.inputs || []).forEach(input => addTopic(input.topic));
+  } else if (tab === 'master') {
+    const masters = [data.global_master, ...(data.local_masters || [])].filter(Boolean);
+    masters.forEach(master => {
+      addTopic(master.trigger_topic);
+      (master.outputs || []).forEach(output => addTopic(output.topic));
+    });
+  }
+  const invalid = topics.find(topic => !/^[^/+#]+\/[^/+#]+$/.test(topic));
+  return invalid
+    ? `Топик «${invalid}» должен быть в формате устройство/контрол; символы + и # нельзя использовать.`
+    : '';
+}
+
 function getDefaultBuilder(tab) {
   const defaults = {
     relay: {
@@ -927,6 +953,8 @@ async function handleUiRequest(req, res) {
 
       if (url.pathname === '/api/preview') {
         const data = clearActionFlags(tab, body.data || {});
+        const validationError = validateBuilderTopics(tab, data);
+        if (validationError) return sendJson(res, 200, { files: [], code: '', error: validationError });
         const files = getRuleFiles(tab, data);
         return sendJson(res, 200, {
           files,
@@ -946,6 +974,13 @@ async function handleUiRequest(req, res) {
       const files = getRuleFiles(tab, data);
       cfg[tab] = data;
       cfg.preview.code = files.map(file => `// Файл: ${file.filename}\n${file.code}`).join('\n\n');
+      const validationError = validateBuilderTopics(tab, data);
+      if (validationError) {
+        cfg.preview.code = '';
+        cfg.preview.status = validationError;
+        if (!saveConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить конфигурацию.' });
+        return sendJson(res, 422, { error: validationError, config: cfg, code: cfg.preview.code });
+      }
       if (!files.length) {
         cfg.preview.status = 'Не записано: заполните обязательные поля конструктора.';
         if (!saveConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить конфигурацию.' });

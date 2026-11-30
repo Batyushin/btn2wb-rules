@@ -180,7 +180,7 @@ function masterOutputRows(path, outputs, enabledByDefault) {
 function masterOutputSection(path, outputs, enabledByDefault) {
   return `<section class="list-section">
     <div class="list-heading"><div><h3>Выходы</h3><p>Отметьте каналы, которые выключает мастер.</p></div>
-      <div class="row-actions"><button class="button-small" type="button" data-set-enabled="${path}" data-enabled="true">Все</button><button class="button-small" type="button" data-set-enabled="${path}" data-enabled="false">Ничего</button><button class="button-small" type="button" data-add-master-output="${path}" data-enabled-default="${enabledByDefault}">＋ Выход</button></div>
+      <div class="row-actions"><button class="button-small" type="button" data-set-enabled="${path}" data-enabled="true">Все</button><button class="button-small" type="button" data-set-enabled="${path}" data-enabled="false">Ничего</button><button class="button-small" type="button" data-fill-master-outputs="${path}" data-enabled-default="${enabledByDefault}">Все найденные</button><button class="button-small" type="button" data-add-master-output="${path}" data-enabled-default="${enabledByDefault}">＋ Выход</button></div>
     </div>${masterOutputRows(path, outputs, enabledByDefault)}
   </section>`;
 }
@@ -291,6 +291,13 @@ async function updatePreview() {
       body: JSON.stringify({ tab: state.tab, data: getCurrentBuilder() })
     });
     if (requestId !== state.previewRequest) return;
+    if (body.error) {
+      generatedCode.textContent = body.error;
+      generatedCode.classList.add('preview-empty');
+      previewFiles.textContent = 'Проверьте топики';
+      saveButton.disabled = true;
+      return;
+    }
     generatedCode.textContent = body.code || 'Заполните параметры правила — код появится здесь.';
     generatedCode.classList.toggle('preview-empty', !body.code);
     previewFiles.textContent = body.files.length ? body.files.map(file => file.filename).join(' · ') : 'Нет готовых правил';
@@ -313,9 +320,9 @@ function setMasterOutputMetadata(path) {
   const rowPath = path.slice(0, path.lastIndexOf('.'));
   const output = getPath(state.config, rowPath);
   const discovered = state.outputs.find(item => item.topic === topic);
-  if (output && discovered) {
-    output.kind = discovered.kind;
-    output.comment = discovered.comment;
+  if (output) {
+    output.kind = discovered ? discovered.kind : 'switch';
+    output.comment = discovered ? discovered.comment : '';
   }
 }
 
@@ -384,6 +391,7 @@ form.addEventListener('click', async event => {
   const addArray = event.target.closest('[data-add-array]');
   const removeArray = event.target.closest('[data-remove-array]');
   const addOutput = event.target.closest('[data-add-master-output]');
+  const fillOutputs = event.target.closest('[data-fill-master-outputs]');
   const setEnabled = event.target.closest('[data-set-enabled]');
   const removeZone = event.target.closest('[data-remove-zone]');
 
@@ -392,6 +400,25 @@ form.addEventListener('click', async event => {
   if (addOutput) {
     const rows = getPath(state.config, addOutput.dataset.addMasterOutput);
     if (Array.isArray(rows)) rows.push({ enabled: addOutput.dataset.enabledDefault === 'true', topic: '', kind: 'switch', comment: '' });
+    renderBuilder();
+    setStatus('Есть несохранённые изменения');
+    return;
+  }
+  if (fillOutputs) {
+    const rows = getPath(state.config, fillOutputs.dataset.fillMasterOutputs);
+    if (Array.isArray(rows)) {
+      const knownTopics = new Set(rows.map(row => row.topic));
+      state.outputs.forEach(output => {
+        if (!knownTopics.has(output.topic)) {
+          rows.push({
+            enabled: fillOutputs.dataset.enabledDefault === 'true',
+            topic: output.topic,
+            kind: output.kind,
+            comment: output.comment
+          });
+        }
+      });
+    }
     renderBuilder();
     setStatus('Есть несохранённые изменения');
     return;
