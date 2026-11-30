@@ -512,25 +512,81 @@ function generateWd14CountersRule(wd14) {
 }
 
 function writeRuleFile(fileObj) {
-  if (!fileObj) return;
+  if (!fileObj) return false;
   try {
     if (!fs.existsSync(RULES_DIR)) fs.mkdirSync(RULES_DIR, { recursive: true });
     const fullPath = path.join(RULES_DIR, fileObj.filename);
     fs.writeFileSync(fullPath, fileObj.code, 'utf8');
     console.log(`[RULES] Успешно записан файл: ${fullPath}`);
+    return true;
   } catch (e) {
     console.error(`[RULES] Ошибка записи ${fileObj.filename}:`, e.message);
+    return false;
   }
+}
+
+function writeRuleAction(fileObj) {
+  if (!fileObj) {
+    console.error('[RULES] Правило не создано: заполните вход и добавьте хотя бы один выход');
+    return { status: 'Не записано: заполните вход и добавьте хотя бы один выход.', code: '' };
+  }
+  const written = writeRuleFile(fileObj);
+  return {
+    status: written
+      ? `Записано в /etc/wb-rules/${fileObj.filename}`
+      : `Ошибка записи /etc/wb-rules/${fileObj.filename}`,
+    code: fileObj.code
+  };
+}
+
+function collectGeneratedRules(cfg) {
+  const rules = [];
+  if (cfg.relay) {
+    const rule = generateRelayRule(cfg.relay);
+    if (rule) rules.push(rule);
+  }
+  if (cfg.dimmer) {
+    const rule = generateDimmerRule(cfg.dimmer);
+    if (rule) rules.push(rule);
+  }
+  if (cfg.master) {
+    if (cfg.master.global_master) {
+      const rule = generateMasterRule(cfg.master.global_master, true, 0);
+      if (rule) rules.push(rule);
+    }
+    if (Array.isArray(cfg.master.local_masters)) {
+      cfg.master.local_masters.forEach((master, index) => {
+        const rule = generateMasterRule(master, false, index);
+        if (rule) rules.push(rule);
+      });
+    }
+  }
+  if (cfg.wd14) {
+    const rule = generateWd14CountersRule(cfg.wd14);
+    if (rule) rules.push(rule);
+  }
+  return rules;
+}
+
+function updateRulePreview(cfg) {
+  if (!cfg.preview) cfg.preview = {};
+  const rules = collectGeneratedRules(cfg);
+  const code = rules.map(rule => `// Файл: ${rule.filename}\n${rule.code}`).join('\n\n');
+  const nextCode = code || 'Заполните вход и добавьте хотя бы один выход — здесь появится код правила.';
+  const changed = cfg.preview.code !== nextCode;
+  cfg.preview.code = nextCode;
+  return changed;
 }
 
 function processConfigActions() {
   const cfg = loadConfig();
   if (!cfg) return;
   let modified = false;
+  const actionResults = [];
 
   if (cfg.relay) {
     if (cfg.relay.save_rule || cfg.relay.save_and_clear) {
-      writeRuleFile(generateRelayRule(cfg.relay));
+      actionResults.push(writeRuleAction(generateRelayRule(cfg.relay)));
       cfg.relay.save_rule = false;
       if (cfg.relay.save_and_clear) {
         cfg.relay.save_and_clear = false;
@@ -544,7 +600,7 @@ function processConfigActions() {
 
   if (cfg.dimmer) {
     if (cfg.dimmer.save_rule || cfg.dimmer.save_and_clear) {
-      writeRuleFile(generateDimmerRule(cfg.dimmer));
+      actionResults.push(writeRuleAction(generateDimmerRule(cfg.dimmer)));
       cfg.dimmer.save_rule = false;
       if (cfg.dimmer.save_and_clear) {
         cfg.dimmer.save_and_clear = false;
@@ -602,7 +658,7 @@ function processConfigActions() {
       }
       if (gm.save_rule) {
         gm.save_rule = false;
-        writeRuleFile(generateMasterRule(gm, true, 0));
+        actionResults.push(writeRuleAction(generateMasterRule(gm, true, 0)));
         modified = true;
       }
     }
@@ -621,7 +677,7 @@ function processConfigActions() {
         }
         if (lm.save_rule) {
           lm.save_rule = false;
-          writeRuleFile(generateMasterRule(lm, false, idx));
+          actionResults.push(writeRuleAction(generateMasterRule(lm, false, idx)));
           modified = true;
         }
       });
@@ -630,7 +686,15 @@ function processConfigActions() {
 
   if (cfg.wd14 && cfg.wd14.save_rule) {
     cfg.wd14.save_rule = false;
-    writeRuleFile(generateWd14CountersRule(cfg.wd14));
+    actionResults.push(writeRuleAction(generateWd14CountersRule(cfg.wd14)));
+    modified = true;
+  }
+
+  modified = updateRulePreview(cfg) || modified;
+  if (actionResults.length) {
+    cfg.preview.status = actionResults.map(result => result.status).join('\n');
+    const savedCode = actionResults.map(result => result.code).filter(Boolean).join('\n\n');
+    if (savedCode) cfg.preview.code = savedCode;
     modified = true;
   }
 
@@ -699,12 +763,20 @@ client.on('message', (topic, payloadBuffer) => {
 
 migrateLegacyTopicFields();
 
-if (fs.existsSync(CONFIG_PATH)) {
-  fs.watch(CONFIG_PATH, () => {
+// wb-mqtt-confed restarts this service after saving the form. Process submitted
+// actions immediately on startup so they aren't lost before the watcher exists.
+processConfigActions();
+
+const configDirectory = path.dirname(CONFIG_PATH);
+const configFilename = path.basename(CONFIG_PATH);
+if (fs.existsSync(configDirectory)) {
+  fs.watch(configDirectory, (eventType, filename) => {
+    const changedName = filename && filename.toString();
+    if (changedName && changedName !== configFilename) return;
     if (isWritingConfig) return;
     clearTimeout(configDebounce);
     configDebounce = setTimeout(processConfigActions, 250);
   });
 }
 
-console.log('[SERVICE] Сервис btn2wb-rules v1.0.4 запущен');
+console.log(`[SERVICE] Сервис btn2wb-rules v${require('./package.json').version} запущен`);

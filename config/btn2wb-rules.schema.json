@@ -655,6 +655,41 @@
           }
         }
       }
+    },
+    "preview": {
+      "type": "object",
+      "title": "Код правила",
+      "description": "Предпросмотр собранного кода. Обновляется после записи настроек конструктора.",
+      "options": {
+        "collapsed": false
+      },
+      "propertyOrder": 60,
+      "properties": {
+        "status": {
+          "type": "string",
+          "title": "Результат последнего сохранения",
+          "readonly": true,
+          "propertyOrder": 10,
+          "options": {
+            "grid_columns": 12
+          }
+        },
+        "code": {
+          "type": "string",
+          "title": "Сценарий wb-rules",
+          "readonly": true,
+          "format": "textarea",
+          "default": "Заполните вход и добавьте хотя бы один выход — здесь появится код правила.",
+          "propertyOrder": 20,
+          "options": {
+            "grid_columns": 12,
+            "inputAttributes": {
+              "rows": 18,
+              "spellcheck": false
+            }
+          }
+        }
+      }
     }
   }
 }
