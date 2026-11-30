@@ -1,16 +1,16 @@
 Package: btn2wb-rules
-Version: 2.0.12
+Version: 2.0.13
 Architecture: all
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui (>= 2.241.0)
-Filename: pool/main/btn2wb-rules_2.0.12_all.deb
-Size: 1123674
-MD5sum: 6fa4201144258c06510e8d1c3007c84a
-SHA1: 758476d8b90cfebaf1cdc33a5edf8d8f24d12375
-SHA256: 30974fd28b6781957e9a744ef71bd2b6a5d983746c157dd29480073f03c22d5e
+Filename: pool/main/btn2wb-rules_2.0.13_all.deb
+Size: 1126050
+MD5sum: 0a8e6f9ee0e314e7c35be49c93541319
+SHA1: a7a6d749ccc39f6b4e23f3f3130a73851b509b9a
+SHA256: 2fad7f866d68eb3dac4be3ea37d2ae39c8a36f63740f9c4cd15b6bfddbe4c8a0
 Section: misc
 Priority: optional
 Description: Visual constructor of native wb-rules scripts for Wiren Board
  Generates standalone /etc/wb-rules/*.js files for relays, wb-led/DALI dimmers,
- global/local master switches, and WD-14 virtual press counters.
+ DALI3 group dimming, motion sensors, global/local masters, and WD-14 counters.
 
