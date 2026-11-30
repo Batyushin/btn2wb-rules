@@ -7,7 +7,7 @@ const defaults = {
   master: { mode: 'global', global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [{ name: '', trigger_topic: '', outputs: [] }] },
   wd14: { custom_filename: '', double_press_ms: 300, long_press_ms: 800, inputs: [] },
   dali3: { custom_filename: '', step: 3, tick_ms: 100, mappings: [] },
-  motion: { custom_filename: '', presence_topic: '', switch_topic: '', brightness_topic: '', brightness: 100, timeout_ms: 5000 },
+  motion: { custom_filename: '', presence_topic: '', switch_topic: '', brightness_topic: '', illuminance_topic: '', illuminance_threshold: 100, brightness: 100, timeout_ms: 5000 },
   custom: { custom_filename: '', code: '' }
 };
 
@@ -107,6 +107,8 @@ function deviceOptions(list) {
 
 function refreshDatalists() {
   document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs);
+  document.getElementById('motionTopics').innerHTML = deviceOptions(state.inputs.filter(item => /(?:presence|motion)/i.test(`${item.topic} ${item.title || ''}`)));
+  document.getElementById('illuminanceTopics').innerHTML = deviceOptions(state.inputs.filter(item => /(?:illuminance|illumination|lux|light.?level|освещ)/i.test(`${item.topic} ${item.title || ''}`)));
   document.getElementById('discreteInputTopics').innerHTML = deviceOptions(state.discreteInputs);
   document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
 }
@@ -279,9 +281,11 @@ function renderMotion() {
   return `<section class="form-card"><h2>Управление светом по движению</h2>
     <div class="field-grid">
       ${fieldInput('motion.custom_filename', 'Имя файла правила (необязательно)', d.custom_filename, { placeholder: 'btn2wb_motion', span: 12 })}
-      ${fieldInput('motion.presence_topic', 'Топик датчика движения', d.presence_topic, { list: 'inputTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldInput('motion.presence_topic', 'Топик датчика движения', d.presence_topic, { list: 'motionTopics', placeholder: 'Устройство/контрол', span: 6 })}
       ${fieldInput('motion.switch_topic', 'Выход света', d.switch_topic, { list: 'outputTopics', placeholder: 'Устройство/контрол', span: 6 })}
       ${fieldInput('motion.brightness_topic', 'Топик яркости (необязательно)', d.brightness_topic, { list: 'outputTopics', placeholder: 'По умолчанию: выход + Brightness', span: 6 })}
+      ${fieldInput('motion.illuminance_topic', 'Топик освещённости (необязательно)', d.illuminance_topic, { list: 'illuminanceTopics', placeholder: 'Например, wb-msw-v3_17/Illuminance', span: 6 })}
+      ${fieldInput('motion.illuminance_threshold', 'Порог включения, люкс', d.illuminance_threshold, { type: 'number', min: 0, span: 3 })}
       ${fieldInput('motion.brightness', 'Яркость при движении, %', d.brightness, { type: 'number', min: 1, max: 100, span: 3 })}
       ${fieldInput('motion.timeout_ms', 'Задержка выключения, мс', d.timeout_ms, { type: 'number', min: 1, span: 3 })}
     </div>

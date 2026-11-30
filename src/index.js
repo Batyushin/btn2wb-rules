@@ -564,11 +564,14 @@ function generateMotionRule(data) {
   const brightnessTopic = data.brightness_topic && data.brightness_topic.trim()
     ? data.brightness_topic.trim()
     : switchTopic + ' Brightness';
+  const illuminanceTopic = resolveTopic(data.illuminance_topic);
+  const illuminanceThreshold = Math.max(0, Number(data.illuminance_threshold ?? 100) || 0);
   const timeoutMs = Number(data.timeout_ms) || 5000;
   const brightness = Math.min(100, Math.max(1, Number(data.brightness) || 100));
   const ruleName = 'PresenceLightControl';
   const lines = [
     '// WB: Rules Датчик движения',
+    ...(illuminanceTopic ? ['// Включение только при освещённости не выше ' + illuminanceThreshold + ' лк'] : []),
     '',
     'var motionTimeout = null;',
     '',
@@ -580,6 +583,12 @@ function generateMotionRule(data) {
     '        clearTimeout(motionTimeout);',
     '        motionTimeout = null;',
     '      }',
+    ...(illuminanceTopic ? [
+      '      if (Number(dev[' + jsString(illuminanceTopic) + ']) > ' + illuminanceThreshold + ') {',
+      '        log("Движение обнаружено, но освещённость выше порога");',
+      '        return;',
+      '      }'
+    ] : []),
     '      dev[' + jsString(switchTopic) + '] = true;',
     '      dev[' + jsString(brightnessTopic) + '] = ' + brightness + ';',
     '      log("Движение обнаружено: свет включен");',
@@ -1038,6 +1047,7 @@ function validateBuilderTopics(tab, data) {
     addTopic(data.presence_topic);
     addTopic(data.switch_topic);
     addTopic(data.brightness_topic);
+    addTopic(data.illuminance_topic);
   } else if (tab === 'master') {
     const masters = data.mode === 'local'
       ? [(data.local_masters || [])[0]].filter(Boolean)
@@ -1091,6 +1101,8 @@ function getDefaultBuilder(tab) {
       presence_topic: '',
       switch_topic: '',
       brightness_topic: '',
+      illuminance_topic: '',
+      illuminance_threshold: 100,
       brightness: 100,
       timeout_ms: 5000
     },
