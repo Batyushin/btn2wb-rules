@@ -1,6 +1,6 @@
 {
   "name": "btn2wb-rules",
-  "version": "2.0.21",
+  "version": "2.0.22",
   "description": "Визуальный конструктор wb-rules для кнопок, диммеров, WB-DALI3, датчиков движения и WD-14 на Wiren Board",
   "main": "index.js",
   "author": "Дмитрий Батюшин (@red_ik)",
