@@ -40,6 +40,7 @@
           <button class="nav-item" data-tab="wd14" type="button" aria-label="WBIO-DI-WD-14" title="WBIO-DI-WD-14"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">WBIO-DI-WD-14</span></button>
           <button class="nav-item" data-tab="custom" type="button" aria-label="Пустой сценарий" title="Пустой сценарий"><span class="nav-icon" aria-hidden="true">{ }</span><span class="nav-label">Пустой сценарий</span></button>
           <div class="nav-separator"></div>
+          <button class="nav-item" data-tab="nativeLogic" type="button" aria-label="Штатная логика" title="Штатная логика"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Штатная логика</span></button>
           <button class="nav-item" data-tab="monitor" type="button" aria-label="Монитор входов" title="Монитор входов"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Монитор входов</span></button>
         </nav>
         <div class="sidebar-theme-slot">
@@ -93,6 +94,49 @@
               <div id="inputHistory" class="topic-list"></div>
             </section>
           </div>
+        </section>
+
+        <section id="nativeLogicPanel" class="native-logic-panel" hidden>
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">НАСТРОЙКА МОДУЛЕЙ</p>
+              <h1>Штатная логика</h1>
+              <p class="page-description">Настройте связь входов и реле WB-MR6C через mapping-матрицу для кнопок.</p>
+            </div>
+            <div class="heading-pill"><span class="live-dot"></span>IN1 → K1, IN2 → K2 и далее</div>
+          </div>
+
+          <section class="panel native-card">
+            <div class="native-card-heading">
+              <div><h2>Модули WB-MR6C</h2><p>Список читается из <code>/etc/wb-mqtt-serial.conf</code>.</p></div>
+              <button id="nativeRefreshButton" class="button button-secondary" type="button">Обновить список</button>
+            </div>
+            <div id="nativeStatus" class="native-status" role="status" aria-live="polite">Загрузка списка модулей…</div>
+            <div id="nativeDevices" class="native-devices"><span class="topic-placeholder">Загрузка…</span></div>
+            <div id="nativeUnsupported" class="native-unsupported" hidden></div>
+            <div class="native-selection-actions">
+              <span id="nativeSelectionCount" class="muted-label">Выберите модуль для настройки.</span>
+              <button id="nativePrepareButton" class="button button-primary" type="button" disabled>Подготовить план</button>
+            </div>
+          </section>
+
+          <section id="nativePlanPanel" class="panel native-card native-plan" hidden>
+            <div class="native-card-heading">
+              <div><p class="eyebrow">ПРЕДПРОСМОТР</p><h2>Что будет изменено</h2></div>
+            </div>
+            <pre id="nativePlanPreview" class="native-plan-preview"></pre>
+            <div class="native-warning"><strong>Перед записью проверьте последствия.</strong> Для каждого выбранного MR6C режим всех входов 1–6 станет режимом кнопки без фиксации. Текущие назначения и остальные действия mapping-матрицы этих входов будут заменены. Конфиг будет сохранён в резервную копию, затем wb-mqtt-serial перезапустится.</div>
+            <div class="native-confirmations">
+              <label><input id="nativeConfirmLogic" type="checkbox"><span>Понимаю, что текущие назначения входов 1–6 и режимы переключателей с фиксацией будут заменены.</span></label>
+              <label><input id="nativeConfirmMapping" type="checkbox"><span>Проверил план: короткое нажатие IN1 переключает K1, IN2 — K2 и так далее; остальные действия матрицы очищаются.</span></label>
+              <label><input id="nativeConfirmButtons" type="checkbox"><span>Подтверждаю, что на выбранных входах подключены кнопки без фиксации.</span></label>
+              <label class="native-phrase"><span>Для записи введите фразу <code>ЗАПИСАТЬ ШТАТНУЮ ЛОГИКУ</code></span><input id="nativeConfirmationPhrase" type="text" autocomplete="off" placeholder="ЗАПИСАТЬ ШТАТНУЮ ЛОГИКУ"></label>
+            </div>
+            <div class="native-plan-actions">
+              <button id="nativeCancelButton" class="button button-secondary" type="button">Отменить план</button>
+              <button id="nativeApplyButton" class="button button-primary" type="button" disabled>Записать в контроллер</button>
+            </div>
+          </section>
         </section>
 
         <section id="previewPanel" class="preview-panel">

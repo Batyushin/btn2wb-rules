@@ -1,5 +1,5 @@
 const API = '/api';
-const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
+const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], nativeLogic: null, nativePlanReady: false, nativeBusy: false, tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
 
 const defaults = {
   relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
@@ -24,6 +24,7 @@ const tabInfo = {
 const form = document.getElementById('builderForm');
 const builderPanel = document.getElementById('builderPanel');
 const monitorPanel = document.getElementById('monitorPanel');
+const nativeLogicPanel = document.getElementById('nativeLogicPanel');
 const previewPanel = document.getElementById('previewPanel');
 const actionBar = document.getElementById('actionBar');
 const generatedCode = document.getElementById('generatedCode');
@@ -403,16 +404,32 @@ function renderMonitor(monitor = {}) {
 form.addEventListener('submit', event => event.preventDefault());
 
 function selectTab(tab) {
+  clearTimeout(state.previewTimer);
+  state.previewRequest += 1;
   state.tab = tab;
   document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
+  if (tab === 'nativeLogic') {
+    builderPanel.hidden = true;
+    monitorPanel.hidden = true;
+    nativeLogicPanel.hidden = false;
+    previewPanel.hidden = true;
+    actionBar.hidden = true;
+    refreshNativeLogic();
+    return;
+  }
   if (tab === 'monitor') {
     builderPanel.hidden = true;
     monitorPanel.hidden = false;
+    nativeLogicPanel.hidden = true;
     previewPanel.hidden = true;
     actionBar.hidden = true;
     document.getElementById('pageTitle').textContent = 'Монитор входов';
     return;
   }
+  nativeLogicPanel.hidden = true;
+  monitorPanel.hidden = true;
+  previewPanel.hidden = false;
+  actionBar.hidden = false;
   renderBuilder();
 }
 
@@ -435,7 +452,7 @@ function getCurrentBuilder() {
 }
 
 async function updatePreview() {
-  if (state.tab === 'monitor') return;
+  if (state.tab === 'monitor' || state.tab === 'nativeLogic' || !defaults[state.tab]) return;
   const requestId = ++state.previewRequest;
   saveButton.disabled = true;
   try {
@@ -537,6 +554,79 @@ async function refreshState() {
   renderBuilder();
 }
 
+function nativeSelectedKeys() {
+  return Array.from(document.querySelectorAll('#nativeDevices input[data-native-device]:checked'))
+    .map(input => input.dataset.nativeDevice);
+}
+
+function renderNativeLogic() {
+  const config = state.nativeLogic || {};
+  const devices = Array.isArray(config.devices) ? config.devices : [];
+  const selectedCount = devices.filter(device => device.selected).length;
+  document.getElementById('nativeStatus').textContent = config.status || 'Список модулей пока не загружен.';
+  document.getElementById('nativeSelectionCount').textContent = selectedCount
+    ? `Выбрано модулей: ${selectedCount}`
+    : 'Выберите один или несколько модулей.';
+  document.getElementById('nativeDevices').innerHTML = devices.length
+    ? devices.map(device => `<label class="native-device"><input type="checkbox" data-native-device="${escapeHtml(device.device_key)}" ${device.selected ? 'checked' : ''} ${state.nativePlanReady || state.nativeBusy ? 'disabled' : ''}><span class="native-device-copy"><strong>${escapeHtml(device.device_type)}</strong><span>Адрес ${escapeHtml(device.slave_id)} · ${escapeHtml(device.port_label)}</span></span></label>`).join('')
+    : '<div class="empty-list">Поддерживаемые модули WB-MR6C не найдены. Проверьте конфигурацию wb-mqtt-serial.</div>';
+  const unsupported = document.getElementById('nativeUnsupported');
+  unsupported.hidden = !config.unsupported_summary;
+  unsupported.textContent = config.unsupported_summary || '';
+  document.getElementById('nativePrepareButton').disabled = !selectedCount || state.nativeBusy || state.nativePlanReady;
+  document.getElementById('nativeRefreshButton').disabled = state.nativeBusy || state.nativePlanReady;
+
+  const planPanel = document.getElementById('nativePlanPanel');
+  planPanel.hidden = !state.nativePlanReady;
+  document.getElementById('nativePlanPreview').textContent = config.plan_preview || '';
+  const confirmLogic = document.getElementById('nativeConfirmLogic');
+  const confirmMapping = document.getElementById('nativeConfirmMapping');
+  const confirmButtons = document.getElementById('nativeConfirmButtons');
+  const phrase = document.getElementById('nativeConfirmationPhrase');
+  if (!state.nativePlanReady) {
+    confirmLogic.checked = false;
+    confirmMapping.checked = false;
+    confirmButtons.checked = false;
+    phrase.value = '';
+  }
+  const confirmed = confirmLogic.checked && confirmMapping.checked && confirmButtons.checked && phrase.value.trim() === 'ЗАПИСАТЬ ШТАТНУЮ ЛОГИКУ';
+  document.getElementById('nativeApplyButton').disabled = !state.nativePlanReady || !confirmed || state.nativeBusy;
+  document.getElementById('nativeCancelButton').disabled = state.nativeBusy;
+  [confirmLogic, confirmMapping, confirmButtons, phrase].forEach(input => { input.disabled = state.nativeBusy || !state.nativePlanReady; });
+}
+
+async function refreshNativeLogic() {
+  try {
+    const { body } = await api('/native-logic');
+    state.nativeLogic = body.config || {};
+    state.nativePlanReady = Boolean(body.plan_ready);
+    renderNativeLogic();
+  } catch (error) {
+    document.getElementById('nativeStatus').textContent = `Не удалось загрузить штатную логику: ${error.message}`;
+  }
+}
+
+async function runNativeAction(action, extra = {}) {
+  state.nativeBusy = true;
+  renderNativeLogic();
+  try {
+    const { body } = await api('/native-logic', {
+      method: 'POST',
+      body: JSON.stringify({ action, ...extra })
+    });
+    state.nativeLogic = body.config || state.nativeLogic;
+    state.nativePlanReady = Boolean(body.plan_ready);
+    showToast(state.nativeLogic.status || 'Настройки штатной логики обновлены');
+  } catch (error) {
+    if (state.nativeLogic) state.nativeLogic.status = error.message;
+    else document.getElementById('nativeStatus').textContent = error.message;
+    showToast(error.message, true);
+  } finally {
+    state.nativeBusy = false;
+    renderNativeLogic();
+  }
+}
+
 async function refreshMonitor() {
   try {
     const { body } = await api('/monitor');
@@ -547,6 +637,24 @@ async function refreshMonitor() {
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
 themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 sidebarToggle.addEventListener('click', () => setSidebarCollapsed(!appLayout.classList.contains('sidebar-collapsed')));
+
+document.getElementById('nativeDevices').addEventListener('change', () => {
+  runNativeAction('selection', { selected_keys: nativeSelectedKeys() });
+});
+document.getElementById('nativeRefreshButton').addEventListener('click', () => runNativeAction('refresh'));
+document.getElementById('nativePrepareButton').addEventListener('click', () => runNativeAction('prepare'));
+document.getElementById('nativeCancelButton').addEventListener('click', () => runNativeAction('cancel'));
+document.getElementById('nativeApplyButton').addEventListener('click', async () => {
+  if (!window.confirm('Последнее подтверждение: записать изменения в конфигурацию физических модулей и перезапустить wb-mqtt-serial?')) return;
+  await runNativeAction('apply', {
+    confirm_existing_logic: document.getElementById('nativeConfirmLogic').checked,
+    confirm_mapping: document.getElementById('nativeConfirmMapping').checked,
+    confirm_button_inputs: document.getElementById('nativeConfirmButtons').checked,
+    confirmation_phrase: document.getElementById('nativeConfirmationPhrase').value
+  });
+});
+document.getElementById('nativePlanPanel').addEventListener('input', renderNativeLogic);
+document.getElementById('nativePlanPanel').addEventListener('change', renderNativeLogic);
 
 form.addEventListener('input', event => {
   if (event.target.tagName !== 'SELECT') handleFieldChange(event.target);

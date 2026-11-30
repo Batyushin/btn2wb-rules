@@ -1627,6 +1627,64 @@ async function handleUiRequest(req, res) {
       return sendJson(res, 200, getMonitorState());
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/native-logic') {
+      return sendJson(res, 200, {
+        config: loadNativeLogicConfig(),
+        plan_ready: Boolean(loadNativePending())
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/native-logic') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+
+      const cfg = loadNativeLogicConfig();
+      const action = body.action;
+      if (!['selection', 'refresh', 'prepare', 'apply', 'cancel'].includes(action)) {
+        return sendJson(res, 400, { error: 'Неизвестное действие штатной логики.' });
+      }
+
+      if (action === 'selection') {
+        if (loadNativePending()) {
+          return sendJson(res, 409, { error: 'Сначала отмените подготовленный план, затем меняйте список модулей.' });
+        }
+        const selectedKeys = new Set(Array.isArray(body.selected_keys) ? body.selected_keys.map(String) : []);
+        const knownKeys = new Set((cfg.devices || []).map(device => device.device_key));
+        const unknownKey = Array.from(selectedKeys).find(key => !knownKeys.has(key));
+        if (unknownKey) return sendJson(res, 400, { error: 'Список модулей устарел. Обновите устройства и выберите их заново.' });
+        cfg.devices = (cfg.devices || []).map(device => Object.assign({}, device, {
+          selected: selectedKeys.has(device.device_key)
+        }));
+        cfg.status = selectedKeys.size
+          ? `Выбрано модулей WB-MR6C: ${selectedKeys.size}. Подготовьте план перед записью.`
+          : 'Модули не выбраны. Физические настройки не менялись.';
+        if (!saveNativeLogicConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить выбор модулей.' });
+      } else {
+        if (action === 'refresh') cfg.inventory_refresh = true;
+        if (action === 'prepare') cfg.prepare_plan = true;
+        if (action === 'cancel') cfg.cancel_plan = true;
+        if (action === 'apply') {
+          cfg.confirm_existing_logic = body.confirm_existing_logic === true;
+          cfg.confirm_mapping = body.confirm_mapping === true;
+          cfg.confirm_button_inputs = body.confirm_button_inputs === true;
+          cfg.confirmation_phrase = String(body.confirmation_phrase || '');
+          cfg.apply_plan = true;
+        }
+        if (!saveNativeLogicConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить запрос настройки.' });
+        processNativeLogicActions();
+      }
+
+      const updatedConfig = loadNativeLogicConfig();
+      return sendJson(res, 200, {
+        config: updatedConfig,
+        plan_ready: Boolean(loadNativePending())
+      });
+    }
+
     if (req.method === 'POST' && (url.pathname === '/api/preview' || url.pathname === '/api/save' || url.pathname === '/api/clear')) {
       let body;
       try {

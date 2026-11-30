@@ -393,6 +393,33 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
 .button-primary:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
 
 .monitor-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 16px; }
+.native-logic-panel { min-width: 0; }
+.native-card { margin-bottom: 16px; padding: 18px; }
+.native-card-heading { margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.native-card-heading h2 { font-size: 18px; }
+.native-card-heading p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+.native-card-heading code, .native-warning code { color: var(--ink); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.native-status { margin-bottom: 12px; padding: 11px 13px; border: 1px solid var(--field-line); border-radius: var(--radius); color: var(--ink); background: var(--row-surface); font-size: 13px; }
+.native-devices { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 9px; }
+.native-device { min-width: 0; min-height: 60px; padding: 10px 12px; display: flex; align-items: center; gap: 11px; border: 1px solid var(--row-line); border-radius: var(--radius); background: var(--row-surface); cursor: pointer; }
+.native-device:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.native-device input, .native-confirmations input { width: 17px; height: 17px; flex: 0 0 17px; accent-color: var(--accent); }
+.native-device-copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.native-device-copy strong { color: var(--ink); font-size: 14px; }
+.native-device-copy span { overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+.native-unsupported { margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--accent); color: var(--muted); background: var(--row-surface); font-size: 13px; white-space: pre-line; }
+.native-selection-actions, .native-plan-actions { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.native-plan { padding: 0; overflow: hidden; }
+.native-plan > .native-card-heading, .native-plan-preview, .native-warning, .native-confirmations, .native-plan-actions { margin-right: 18px; margin-left: 18px; }
+.native-plan > .native-card-heading { margin-top: 18px; }
+.native-plan-preview { max-height: 420px; margin-top: 0; margin-bottom: 14px; padding: 14px; overflow: auto; border: 1px solid var(--field-line); border-radius: var(--radius); color: var(--ink); background: var(--row-surface); font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
+.native-warning { margin-bottom: 16px; padding: 12px 14px; border-left: 3px solid var(--danger); color: var(--ink); background: var(--danger-soft); font-size: 13px; line-height: 1.55; }
+.native-confirmations { display: flex; flex-direction: column; gap: 12px; }
+.native-confirmations > label:not(.native-phrase) { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); font-size: 13px; line-height: 1.5; cursor: pointer; }
+.native-confirmations input { margin-top: 1px; }
+.native-phrase { display: flex; flex-direction: column; gap: 8px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.native-phrase input { width: min(100%, 430px); height: 38px; padding: 0 11px; border: 1px solid var(--field-line); border-radius: var(--radius); color: var(--ink); background: var(--field); font: inherit; }
+.native-plan-actions { justify-content: flex-end; margin-bottom: 18px; }
 .monitor-card { padding: 0 16px 16px; min-height: 220px; }
 .panel-heading { margin: 0 -16px 16px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; background: var(--card-header); }
 .panel-heading .eyebrow { margin-bottom: 4px; }
@@ -439,6 +466,8 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
   .nav-item.active::after { display: none; }
   .content { padding: 25px 22px 32px; }
   .monitor-grid { grid-template-columns: 1fr; }
+  .native-card-heading, .native-selection-actions, .native-plan-actions { align-items: stretch; flex-direction: column; }
+  .native-plan-actions .button { width: 100%; }
   .site-footer-inner { padding: 0; }
   .footer-right { align-items: flex-end; }
   .footer-links { justify-content: flex-end; }
