@@ -1,13 +1,13 @@
 Package: btn2wb-rules
-Version: 2.0.23
+Version: 2.0.24
 Architecture: all
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui (>= 2.241.0)
-Filename: pool/main/btn2wb-rules_2.0.23_all.deb
-Size: 1129840
-MD5sum: 98eb57679c407bd682b52e47f642ac72
-SHA1: ef7c09fd3e9ed07de9123a8e870e038c8de3fd56
-SHA256: 9aa9dc6f4f86a8dc7f185b9a36e471aad39bdf6980a1f742fddce791a412d097
+Filename: pool/main/btn2wb-rules_2.0.24_all.deb
+Size: 1130130
+MD5sum: 42ba0cfb4033b56767aee75708300d5f
+SHA1: a6c50474fa2bc9904dee0fc98e6868f754a3c379
+SHA256: a9b2708f6f881db24846f2c49bcc69e16930fec42c158080ad7e68345d45aea1
 Section: misc
 Priority: optional
 Description: Visual constructor of native wb-rules scripts for Wiren Board
