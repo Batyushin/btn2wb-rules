@@ -9,6 +9,7 @@ const MQTT_URL = 'mqtt://localhost:1883';
 const UI_DIR = path.join(__dirname, 'ui');
 const UI_HOST = '127.0.0.1';
 const UI_PORT = 19283;
+const APP_VERSION = require('./package.json').version;
 
 let isWritingConfig = false;
 let configDebounce = null;
@@ -208,9 +209,13 @@ function updateMonitorState() {
 
 function isMonitoredInputTopic(device, control) {
   if (device === 'btn2wb_monitor' || device.startsWith('btn2wb_')) return false;
-  if (device === 'wb-gpio' && /^EXT\d+_IN\d+$/.test(control)) return true;
+  if (isDiscreteInputTopic(device, control)) return true;
   if (/^Input \d+$/.test(control)) return true;
   return false;
+}
+
+function isDiscreteInputTopic(device, control) {
+  return device === 'wb-gpio' && /^(?:A\d+_IN|EXT\d+_IN\d+)$/.test(control);
 }
 
 function collectDevicesFromTopic(device, control) {
@@ -378,6 +383,9 @@ function generateDimmerRule(d) {
 
   if (d.dim_event !== 'none') {
     const dimSuffix = d.dim_event === 'shortlong' ? ' Shortlong Press Counter' : ' Long Press Counter';
+    const dimTopic = d.dim_input_topic && d.dim_input_topic.trim()
+      ? d.dim_input_topic.trim()
+      : `${baseInput}${dimSuffix}`;
     lines.push(`var ${uid}_dimTimer = null;`);
     lines.push(`var ${uid}_dimUp = true;\n`);
 
@@ -389,7 +397,7 @@ function generateDimmerRule(d) {
     lines.push(`}\n`);
 
     lines.push(`defineRule(${jsString(`${baseName}_dim_start`)}, {`);
-    lines.push(`  whenChanged: ${jsString(`${baseInput}${dimSuffix}`)},`);
+    lines.push(`  whenChanged: ${jsString(dimTopic)},`);
     lines.push(`  then: function () {`);
     lines.push(`    if (!dev[${jsString(baseInput)}]) return;`);
     lines.push(`    ${uid}_stopDim();`);
@@ -653,6 +661,7 @@ function processConfigActions() {
         cfg.dimmer.save_and_clear = false;
         cfg.dimmer.custom_filename = '';
         cfg.dimmer.input_base_topic = '';
+        cfg.dimmer.dim_input_topic = '';
         cfg.dimmer.targets = [];
       }
       modified = true;
@@ -789,6 +798,7 @@ function validateBuilderTopics(tab, data) {
     (data.targets || []).forEach(target => addTopic(target.topic));
   } else if (tab === 'dimmer') {
     addTopic(data.input_base_topic);
+    if (data.dim_event !== 'none') addTopic(data.dim_input_topic);
     (data.targets || []).forEach(target => addTopic(target.topic));
   } else if (tab === 'wd14') {
     (data.inputs || []).forEach(input => addTopic(input.topic));
@@ -825,6 +835,7 @@ function getDefaultBuilder(tab) {
       save_and_clear: false,
       custom_filename: '',
       input_base_topic: '',
+      dim_input_topic: '',
       toggle_event: 'single',
       dim_event: 'long',
       dimmer_type: 'wb_led',
@@ -938,8 +949,10 @@ async function handleUiRequest(req, res) {
       const cfg = loadConfig();
       if (!cfg) return sendJson(res, 500, { error: 'Не удалось прочитать конфигурацию конструктора.' });
       return sendJson(res, 200, {
+        version: APP_VERSION,
         config: cfg,
         inputs: Array.from(discoveredTopics.values()).filter(item => item.kind === 'input').sort((a, b) => a.topic.localeCompare(b.topic)),
+        discrete_inputs: Array.from(discoveredTopics.values()).filter(item => item.topic.startsWith('wb-gpio/') && isDiscreteInputTopic('wb-gpio', item.topic.slice('wb-gpio/'.length))).sort((a, b) => a.topic.localeCompare(b.topic)),
         outputs: Array.from(discoveredOutputs.values()).sort((a, b) => a.topic.localeCompare(b.topic)),
         monitor: getMonitorState()
       });

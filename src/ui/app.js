@@ -1,9 +1,9 @@
 const API = '/api';
-const state = { config: {}, inputs: [], outputs: [], tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
+const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
 
 const defaults = {
   relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
-  dimmer: { custom_filename: '', input_base_topic: '', toggle_event: 'single', dim_event: 'long', dimmer_type: 'wb_led', step_percent: 2, tick_ms: 50, targets: [] },
+  dimmer: { custom_filename: '', input_base_topic: '', dim_input_topic: '', toggle_event: 'single', dim_event: 'long', dimmer_type: 'wb_led', step_percent: 2, tick_ms: 50, targets: [] },
   master: { mode: 'global', global_master: { trigger_topic: '', delay_sec: 0, outputs: [] }, local_masters: [{ name: '', trigger_topic: '', outputs: [] }] },
   wd14: { double_press_ms: 300, long_press_ms: 800, inputs: [] }
 };
@@ -22,6 +22,7 @@ const previewPanel = document.getElementById('previewPanel');
 const actionBar = document.getElementById('actionBar');
 const generatedCode = document.getElementById('generatedCode');
 const previewFiles = document.getElementById('previewFiles');
+const copyCodeButton = document.getElementById('copyCodeButton');
 const saveButton = document.getElementById('saveButton');
 const clearButton = document.getElementById('clearButton');
 const actionStatus = document.getElementById('actionStatus');
@@ -100,7 +101,20 @@ function deviceOptions(list) {
 
 function refreshDatalists() {
   document.getElementById('inputTopics').innerHTML = deviceOptions(state.inputs);
+  document.getElementById('discreteInputTopics').innerHTML = deviceOptions(state.discreteInputs);
   document.getElementById('outputTopics').innerHTML = deviceOptions(state.outputs);
+}
+
+function suggestedDimTopic(baseTopic, eventType) {
+  if (!baseTopic || eventType === 'none') return '';
+  const eventSuffix = eventType === 'shortlong' ? ' Shortlong Press Counter' : ' Long Press Counter';
+  return `${baseTopic}${eventSuffix}`;
+}
+
+function suggestedToggleTopic(baseTopic, eventType) {
+  if (!baseTopic || eventType === 'none') return '';
+  const eventSuffix = eventType === 'double' ? ' Double Press Counter' : ' Single Press Counter';
+  return `${baseTopic}${eventSuffix}`;
 }
 
 function fieldInput(path, title, value, options = {}) {
@@ -157,10 +171,12 @@ function renderDimmer() {
   const d = state.config.dimmer;
   return `<section class="form-card"><h2>Включение и диммирование</h2>
     <div class="field-grid">
-      ${fieldInput('dimmer.input_base_topic', 'Топик входа', d.input_base_topic, { list: 'inputTopics', placeholder: 'Устройство/контрол', span: 6 })}
+      ${fieldInput('dimmer.input_base_topic', 'Вход переключения', d.input_base_topic, { list: 'inputTopics', placeholder: 'Выберите вход или введите топик', span: 6 })}
       ${fieldSelect('dimmer.dimmer_type', 'Тип диммера', d.dimmer_type, [['wb_led', 'WB-LED (0–100)'], ['dali', 'DALI (0–254)']], 6)}
       ${fieldSelect('dimmer.toggle_event', 'Событие включения', d.toggle_event, [['single', 'Одиночное нажатие'], ['double', 'Двойное нажатие'], ['none', 'Не использовать']], 6)}
       ${fieldSelect('dimmer.dim_event', 'Событие диммирования', d.dim_event, [['long', 'Долгое удержание'], ['shortlong', 'Короткое + длинное'], ['none', 'Не использовать']], 6)}
+      <label class="field span-6"><span>Топик переключения</span><input type="text" value="${escapeHtml(suggestedToggleTopic(d.input_base_topic, d.toggle_event))}" readonly></label>
+      ${fieldInput('dimmer.dim_input_topic', 'Топик для диммирования', d.dim_input_topic || suggestedDimTopic(d.input_base_topic, d.dim_event), { placeholder: 'Автоматически подставляется топик долгого нажатия', span: 6 })}
       ${fieldInput('dimmer.step_percent', 'Шаг изменения, %', d.step_percent, { type: 'number', min: 1, max: 100, span: 6 })}
       ${fieldInput('dimmer.tick_ms', 'Интервал, мс', d.tick_ms, { type: 'number', min: 1, span: 6 })}
       ${fieldInput('dimmer.custom_filename', 'Имя файла (необязательно)', d.custom_filename, { placeholder: 'btn2wb_dimmer', span: 12 })}
@@ -219,7 +235,7 @@ function renderWd14() {
       ${fieldInput('wd14.double_press_ms', 'Окно двойного нажатия, мс', d.double_press_ms, { type: 'number', min: 1, span: 6 })}
       ${fieldInput('wd14.long_press_ms', 'Время долгого удержания, мс', d.long_press_ms, { type: 'number', min: 1, span: 6 })}
     </div>
-    ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход', 'inputTopics', 'Название счётчика (необязательно)')}
+    ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход', 'discreteInputTopics', 'Название счётчика (необязательно)')}
   </section>`;
 }
 
@@ -301,16 +317,19 @@ async function updatePreview() {
       generatedCode.classList.add('preview-empty');
       previewFiles.textContent = 'Проверьте топики';
       saveButton.disabled = true;
+      copyCodeButton.disabled = true;
       return;
     }
     generatedCode.textContent = body.code || 'Заполните параметры правила — код появится здесь.';
     generatedCode.classList.toggle('preview-empty', !body.code);
     previewFiles.textContent = body.files.length ? body.files.map(file => file.filename).join(' · ') : 'Нет готовых правил';
     saveButton.disabled = body.files.length === 0;
+    copyCodeButton.disabled = !body.code;
   } catch (error) {
     if (requestId !== state.previewRequest) return;
     generatedCode.textContent = `Предпросмотр недоступен: ${error.message}`;
     previewFiles.textContent = '';
+    copyCodeButton.disabled = true;
   }
 }
 
@@ -333,11 +352,25 @@ function setMasterOutputMetadata(path) {
 function handleFieldChange(target) {
   const path = target.dataset.path;
   if (!path) return;
+  const previousValue = getPath(state.config, path);
   let value;
   if (target.type === 'checkbox') value = target.checked;
   else if (target.type === 'number') value = target.value === '' ? 0 : Number(target.value);
   else value = target.value;
   setPath(state.config, path, value);
+  if (path === 'dimmer.input_base_topic') {
+    const currentDimTopic = state.config.dimmer.dim_input_topic || '';
+    const oldSuggestion = suggestedDimTopic(previousValue, state.config.dimmer.dim_event);
+    if (!currentDimTopic || currentDimTopic === oldSuggestion) {
+      state.config.dimmer.dim_input_topic = suggestedDimTopic(value, state.config.dimmer.dim_event);
+    }
+  } else if (path === 'dimmer.dim_event') {
+    const currentDimTopic = state.config.dimmer.dim_input_topic || '';
+    const oldSuggestion = suggestedDimTopic(state.config.dimmer.input_base_topic, previousValue);
+    if (!currentDimTopic || currentDimTopic === oldSuggestion) {
+      state.config.dimmer.dim_input_topic = suggestedDimTopic(state.config.dimmer.input_base_topic, value);
+    }
+  }
   setMasterOutputMetadata(path);
   setStatus('Есть несохранённые изменения');
   schedulePreview();
@@ -363,7 +396,9 @@ async function refreshState() {
   const { body } = await api('/state');
   state.config = body.config || {};
   state.inputs = body.inputs || [];
+  state.discreteInputs = body.discrete_inputs || [];
   state.outputs = body.outputs || [];
+  document.getElementById('appVersion').textContent = body.version ? `Версия ${body.version}` : 'Версия неизвестна';
   ensureConfig();
   renderMonitor(body.monitor || {});
   connectionStatus.textContent = 'Подключено к контроллеру';
@@ -386,7 +421,7 @@ form.addEventListener('input', event => {
 });
 form.addEventListener('change', event => {
   handleFieldChange(event.target);
-  if (event.target.dataset.path === 'relay.action' || event.target.dataset.path === 'master.mode') {
+  if (['relay.action', 'master.mode', 'dimmer.input_base_topic', 'dimmer.toggle_event', 'dimmer.dim_event'].includes(event.target.dataset.path)) {
     renderBuilder();
     setStatus('Есть несохранённые изменения');
   }
@@ -439,9 +474,10 @@ form.addEventListener('click', async event => {
     try {
       const { body } = await api('/state');
       state.inputs = body.inputs || [];
+      state.discreteInputs = body.discrete_inputs || [];
       state.outputs = body.outputs || [];
       refreshDatalists();
-      showToast(`Найдено входов: ${state.inputs.length}, выходов: ${state.outputs.length}`);
+      showToast(`Найдено входов: ${state.inputs.length}, дискретных входов: ${state.discreteInputs.length}, выходов: ${state.outputs.length}`);
     } catch (error) {
       showToast(error.message, true);
     }
@@ -497,40 +533,52 @@ document.addEventListener('click', async event => {
   const copyButton = event.target.closest('[data-copy]');
   if (!copyButton) return;
   const topic = copyButton.dataset.copy;
+  if (await copyText(topic)) showToast(`Скопировано: ${topic}`);
+  else {
+    selectText(copyButton);
+    showToast('Топик выделен — нажмите Ctrl+C');
+  }
+});
+
+async function copyText(text) {
   try {
-    let copied = false;
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(topic);
-        copied = true;
-      }
-    } catch (_) {}
-    if (!copied) {
-      const textarea = document.createElement('textarea');
-      textarea.value = topic;
-      textarea.setAttribute('readonly', '');
-      textarea.style.position = 'fixed';
-      textarea.style.left = '-9999px';
-      textarea.style.top = '0';
-      document.body.appendChild(textarea);
-      textarea.focus();
-      textarea.select();
-      textarea.setSelectionRange(0, textarea.value.length);
-      copied = document.execCommand('copy');
-      textarea.remove();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
     }
-    if (!copied) {
-      const selection = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(copyButton);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      showToast('Топик выделен — нажмите Ctrl+C');
-      return;
-    }
-    showToast(`Скопировано: ${topic}`);
-  } catch (_) {
-    showToast('Не удалось скопировать топик', true);
+  } catch (_) {}
+
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.left = '-9999px';
+  textarea.style.top = '0';
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, textarea.value.length);
+  let copied = false;
+  try { copied = document.execCommand('copy'); } catch (_) {}
+  textarea.remove();
+  return copied;
+}
+
+function selectText(element) {
+  const selection = window.getSelection();
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+copyCodeButton.addEventListener('click', async () => {
+  const code = generatedCode.textContent;
+  if (!code || copyCodeButton.disabled) return;
+  if (await copyText(code)) showToast('Код скопирован. В wb-rules он не сохранён.');
+  else {
+    selectText(generatedCode);
+    showToast('Код выделен — нажмите Ctrl+C');
   }
 });
 

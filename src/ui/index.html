@@ -77,7 +77,10 @@
               <p class="eyebrow">ПРЕДПРОСМОТР</p>
               <h2>Код правила</h2>
             </div>
-            <div id="previewFiles" class="preview-files"></div>
+            <div class="preview-actions">
+              <div id="previewFiles" class="preview-files"></div>
+              <button id="copyCodeButton" class="button-small" type="button" disabled>Скопировать код</button>
+            </div>
           </div>
           <pre class="code-window"><code id="generatedCode">Заполните параметры правила — код появится здесь.</code></pre>
         </section>
@@ -92,14 +95,28 @@
             <button id="saveButton" class="button button-primary" type="button" disabled>Сохранить в wb-rules</button>
           </div>
         </footer>
-        <footer class="site-footer">
-          <p>Сценарии генерируются автоматически. Проверьте код и топики перед сохранением.</p>
-          <p>Дмитрий Батюшин · <a href="https://t.me/BlogReD" target="_blank" rel="noopener noreferrer">Заметки Красного</a> · <a href="https://t.me/red_ik" target="_blank" rel="noopener noreferrer">Личный Telegram</a></p>
-        </footer>
       </main>
     </div>
 
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <div class="footer-brand">
+          <strong>btn2wb-rules</strong>
+          <span id="appVersion">Загрузка версии…</span>
+        </div>
+        <p class="footer-disclaimer">Сценарии генерируются автоматически. Проверьте код и топики перед сохранением в wb-rules.</p>
+        <nav class="footer-links" aria-label="Ссылки автора">
+          <a class="footer-link-primary" href="https://t.me/BlogReD" target="_blank" rel="noopener noreferrer">Заметки Красного</a>
+          <a class="footer-link-primary" href="https://t.me/red_ik" target="_blank" rel="noopener noreferrer">Личный Telegram</a>
+          <a href="https://batyushin.ru" target="_blank" rel="noopener noreferrer">Сайт</a>
+          <a href="https://github.com/Batyushin/btn2wb-rules" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+        <div class="footer-author">Автор: Дмитрий Батюшин</div>
+      </div>
+    </footer>
+
     <datalist id="inputTopics"></datalist>
+    <datalist id="discreteInputTopics"></datalist>
     <datalist id="outputTopics"></datalist>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>
