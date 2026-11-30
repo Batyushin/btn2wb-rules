@@ -1,10 +1,14 @@
 const fs = require('fs');
 const path = require('path');
+const http = require('http');
 const mqtt = require('mqtt');
 
 const CONFIG_PATH = '/etc/btn2wb-rules.conf';
 const RULES_DIR = '/etc/wb-rules';
 const MQTT_URL = 'mqtt://localhost:1883';
+const UI_DIR = path.join(__dirname, 'ui');
+const UI_HOST = '127.0.0.1';
+const UI_PORT = 19283;
 
 let isWritingConfig = false;
 let configDebounce = null;
@@ -13,6 +17,7 @@ let monitorDebounce = null;
 const activeInputs = new Set();
 const pressHistory = [];
 const discoveredOutputs = new Map(); // topic -> { topic, kind, comment }
+const discoveredTopics = new Map();  // topic -> { topic, title, kind }
 const deviceTitles = new Map();      // deviceId -> title
 const controlTitles = new Map();     // "device/control" -> title
 
@@ -51,8 +56,10 @@ function saveConfig(cfg) {
   try {
     isWritingConfig = true;
     fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2), 'utf8');
+    return true;
   } catch (e) {
     console.error('[CONFIG] Ошибка записи конфига:', e.message);
+    return false;
   } finally {
     setTimeout(() => { isWritingConfig = false; }, 300);
   }
@@ -130,6 +137,13 @@ function migrateLegacyTopicFields() {
 }
 
 function refreshDiscoveredOutputComments() {
+  for (const [topic, item] of discoveredTopics.entries()) {
+    const [device, control] = topic.split('/');
+    const deviceTitle = deviceTitles.get(device) || device;
+    const controlTitle = controlTitles.get(topic) || control;
+    item.title = `${deviceTitle} — ${controlTitle}`;
+  }
+
   for (const [topic, item] of discoveredOutputs.entries()) {
     const [device, control] = topic.split('/');
     const deviceTitle = deviceTitles.get(device) || device;
@@ -202,6 +216,15 @@ function isMonitoredInputTopic(device, control) {
 function collectDevicesFromTopic(device, control) {
   if (device.startsWith('btn2wb_') || device.startsWith('sh_')) return;
   const fullTopic = `${device}/${control}`;
+  const deviceTitle = deviceTitles.get(device) || device;
+  const controlTitle = controlTitles.get(fullTopic) || control;
+  const discoveredTopic = {
+    topic: fullTopic,
+    title: `${deviceTitle} — ${controlTitle}`,
+    kind: ''
+  };
+  discoveredTopics.set(fullTopic, discoveredTopic);
+
   let kind = '';
   if (/^wb-mr|^wb-mrm|^wb-mdm/.test(device) && /^K\d+$/.test(control)) {
     kind = 'switch';
@@ -212,6 +235,7 @@ function collectDevicesFromTopic(device, control) {
   }
 
   if (!kind) return;
+  discoveredTopic.kind = kind;
 
   const deviceTitle = deviceTitles.get(device) || device;
   const controlTitle = controlTitles.get(fullTopic) || control;
@@ -226,6 +250,18 @@ function resolveTopic(manualTopic, selectTopic) {
   if (manualTopic && manualTopic.trim()) return manualTopic.trim();
   if (selectTopic && selectTopic.trim()) return selectTopic.trim();
   return '';
+}
+
+function jsString(value) {
+  return JSON.stringify(String(value == null ? '' : value))
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function safeComment(value) {
+  return String(value == null ? '' : value)
+    .replace(/[\r\n\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+    .replace(/\*\//g, '* /');
 }
 
 function generateRelayRule(r) {
@@ -255,9 +291,9 @@ function generateRelayRule(r) {
 
   const lines = [];
   lines.push(`// Сгенерировано автоматически в btn2wb-rules`);
-  lines.push(`// Вход: ${triggerTopic} | Действие: ${r.action}`);
-  lines.push(`defineRule("${baseName}", {`);
-  lines.push(`  whenChanged: "${triggerTopic}",`);
+  lines.push(`// Вход: ${safeComment(triggerTopic)} | Действие: ${safeComment(r.action)}`);
+  lines.push(`defineRule(${jsString(baseName)}, {`);
+  lines.push(`  whenChanged: ${jsString(triggerTopic)},`);
   lines.push(`  then: function (newValue, devName, cellName) {`);
 
   if (r.event_type === 'rising_edge') {
@@ -266,17 +302,18 @@ function generateRelayRule(r) {
 
   const execBody = [];
   targets.forEach(t => {
-    const cmt = t.comment ? ` // ${t.comment}` : '';
+    const cmt = t.comment ? ` // ${safeComment(t.comment)}` : '';
+    const topic = jsString(t.topic);
     if (r.action === 'toggle') {
-      execBody.push(`    dev["${t.topic}"] = !dev["${t.topic}"];${cmt}`);
+      execBody.push(`    dev[${topic}] = !dev[${topic}];${cmt}`);
     } else if (r.action === 'on') {
-      execBody.push(`    dev["${t.topic}"] = true;${cmt}`);
+      execBody.push(`    dev[${topic}] = true;${cmt}`);
     } else if (r.action === 'off') {
-      execBody.push(`    dev["${t.topic}"] = false;${cmt}`);
+      execBody.push(`    dev[${topic}] = false;${cmt}`);
     } else if (r.action === 'pulse') {
       const pMs = Number(r.pulse_ms) || 500;
-      execBody.push(`    dev["${t.topic}"] = true;${cmt}`);
-      execBody.push(`    setTimeout(function () { dev["${t.topic}"] = false; }, ${pMs});`);
+      execBody.push(`    dev[${topic}] = true;${cmt}`);
+      execBody.push(`    setTimeout(function () { dev[${topic}] = false; }, ${pMs});`);
     }
   });
 
@@ -317,25 +354,25 @@ function generateDimmerRule(d) {
 
   const lines = [];
   lines.push(`// Сгенерировано автоматически в btn2wb-rules (Диммер: ${d.dimmer_type})`);
-  lines.push(`// Базовый вход: ${baseInput}`);
+  lines.push(`// Базовый вход: ${safeComment(baseInput)}`);
 
   if (d.toggle_event !== 'none') {
     const toggleSuffix = d.toggle_event === 'double' ? ' Double Press Counter' : ' Single Press Counter';
-    lines.push(`defineRule("${baseName}_toggle", {`);
-    lines.push(`  whenChanged: "${baseInput}${toggleSuffix}",`);
+    lines.push(`defineRule(${jsString(`${baseName}_toggle`)}, {`);
+    lines.push(`  whenChanged: ${jsString(`${baseInput}${toggleSuffix}`)},`);
     lines.push(`  then: function () {`);
     if (isDali) {
       const firstTopic = targets[0].topic;
-      lines.push(`    var targetBrightness = (dev["${firstTopic}"] > 0) ? 0 : 254;`);
+      lines.push(`    var targetBrightness = (dev[${jsString(firstTopic)}] > 0) ? 0 : 254;`);
       targets.forEach(t => {
-        lines.push(`    dev["${t.topic}"] = targetBrightness;`);
+        lines.push(`    dev[${jsString(t.topic)}] = targetBrightness;`);
       });
     } else {
       const firstTopic = targets[0].topic;
-      lines.push(`    var targetState = !dev["${firstTopic}"];`);
+      lines.push(`    var targetState = !dev[${jsString(firstTopic)}];`);
       targets.forEach(t => {
-        lines.push(`    dev["${t.topic}"] = targetState;`);
-        lines.push(`    if (targetState && dev["${t.topic} Brightness"] < 5) { dev["${t.topic} Brightness"] = 100; }`);
+        lines.push(`    dev[${jsString(t.topic)}] = targetState;`);
+        lines.push(`    if (targetState && dev[${jsString(`${t.topic} Brightness`)}] < 5) { dev[${jsString(`${t.topic} Brightness`)}] = 100; }`);
       });
     }
     lines.push(`  }`);
@@ -354,36 +391,36 @@ function generateDimmerRule(d) {
     lines.push(`  }`);
     lines.push(`}\n`);
 
-    lines.push(`defineRule("${baseName}_dim_start", {`);
-    lines.push(`  whenChanged: "${baseInput}${dimSuffix}",`);
+    lines.push(`defineRule(${jsString(`${baseName}_dim_start`)}, {`);
+    lines.push(`  whenChanged: ${jsString(`${baseInput}${dimSuffix}`)},`);
     lines.push(`  then: function () {`);
-    lines.push(`    if (!dev["${baseInput}"]) return;`);
+    lines.push(`    if (!dev[${jsString(baseInput)}]) return;`);
     lines.push(`    ${uid}_stopDim();`);
 
     if (!isDali) {
       targets.forEach(t => {
-        lines.push(`    if (!dev["${t.topic}"]) { dev["${t.topic}"] = true; dev["${t.topic} Brightness"] = 1; ${uid}_dimUp = true; }`);
+        lines.push(`    if (!dev[${jsString(t.topic)}]) { dev[${jsString(t.topic)}] = true; dev[${jsString(`${t.topic} Brightness`)}] = 1; ${uid}_dimUp = true; }`);
       });
     }
 
     lines.push(`    ${uid}_dimTimer = setInterval(function () {`);
-    lines.push(`      if (!dev["${baseInput}"]) { ${uid}_stopDim(); return; }`);
+    lines.push(`      if (!dev[${jsString(baseInput)}]) { ${uid}_stopDim(); return; }`);
 
     targets.forEach((t, idx) => {
       const brTopic = isDali ? t.topic : `${t.topic} Brightness`;
-      lines.push(`      var cur_${idx} = Number(dev["${brTopic}"]) || 0;`);
+      lines.push(`      var cur_${idx} = Number(dev[${jsString(brTopic)}]) || 0;`);
       lines.push(`      var next_${idx} = ${uid}_dimUp ? (cur_${idx} + ${stepVal}) : (cur_${idx} - ${stepVal});`);
       lines.push(`      if (next_${idx} >= ${maxVal}) { next_${idx} = ${maxVal}; ${uid}_dimUp = false; ${uid}_stopDim(); }`);
       lines.push(`      if (next_${idx} <= ${minVal}) { next_${idx} = ${minVal}; ${uid}_dimUp = true; ${uid}_stopDim(); }`);
-      lines.push(`      dev["${brTopic}"] = next_${idx};`);
+      lines.push(`      dev[${jsString(brTopic)}] = next_${idx};`);
     });
 
     lines.push(`    }, ${tickMs});`);
     lines.push(`  }`);
     lines.push(`});\n`);
 
-    lines.push(`defineRule("${baseName}_dim_stop", {`);
-    lines.push(`  whenChanged: "${baseInput}",`);
+    lines.push(`defineRule(${jsString(`${baseName}_dim_stop`)}, {`);
+    lines.push(`  whenChanged: ${jsString(baseInput)},`);
     lines.push(`  then: function (newValue) {`);
     lines.push(`    if (!newValue) {`);
     lines.push(`      ${uid}_stopDim();`);
@@ -406,11 +443,12 @@ function generateMasterRule(masterObj, isGlobal, index) {
 
   const trigger = resolveTopic(masterObj.trigger_topic, masterObj.trigger_select);
   const delayMs = isGlobal ? (Number(masterObj.delay_sec) || 0) * 1000 : 0;
+  const titleRu = isGlobal ? 'Мастер-выключатель (Весь дом)' : `Мастер: ${masterObj.name || ('Зона ' + (index + 1))}`;
 
   const lines = [];
   lines.push(`// Сгенерировано автоматически в btn2wb-rules (${isGlobal ? 'Глобальный мастер' : 'Локальный мастер'})`);
-  lines.push(`defineVirtualDevice("${zoneName}_ui", {`);
-  lines.push(`  title: { ru: "${isGlobal ? 'Мастер-выключатель (Весь дом)' : 'Мастер: ' + (masterObj.name || ('Зона ' + (index + 1)))}", en: "${zoneName}" },`);
+  lines.push(`defineVirtualDevice(${jsString(`${zoneName}_ui`)}, {`);
+  lines.push(`  title: { ru: ${jsString(titleRu)}, en: ${jsString(zoneName)} },`);
   lines.push(`  cells: {`);
   lines.push(`    off_btn: { type: "pushbutton", title: { ru: "Выключить всё", en: "Turn Off All" } }`);
   lines.push(`  }`);
@@ -419,15 +457,15 @@ function generateMasterRule(masterObj, isGlobal, index) {
   lines.push(`function ${zoneName}_turnOffAll() {`);
   outputs.forEach(o => {
     const val = o.kind === 'dimmer_0' ? '0' : 'false';
-    const cmt = o.comment ? ` // ${o.comment}` : '';
-    lines.push(`  dev["${o.topic.trim()}"] = ${val};${cmt}`);
+    const cmt = o.comment ? ` // ${safeComment(o.comment)}` : '';
+    lines.push(`  dev[${jsString(o.topic.trim())}] = ${val};${cmt}`);
   });
   lines.push(`}\n`);
 
-  const triggers = [`"${zoneName}_ui/off_btn"`];
-  if (trigger) triggers.push(`"${trigger}"`);
+  const triggers = [jsString(`${zoneName}_ui/off_btn`)];
+  if (trigger) triggers.push(jsString(trigger));
 
-  lines.push(`defineRule("${zoneName}_rule", {`);
+  lines.push(`defineRule(${jsString(`${zoneName}_rule`)}, {`);
   lines.push(`  whenChanged: [${triggers.join(', ')}],`);
   lines.push(`  then: function () {`);
   if (delayMs > 0) {
@@ -460,8 +498,8 @@ function generateWd14CountersRule(wd14) {
     const uid = sanitizeName(inp.topic);
     const title = inp.comment || inp.topic;
 
-    lines.push(`defineVirtualDevice("wd14_${uid}", {`);
-    lines.push(`  title: { ru: "WD-14: ${title}", en: "WD-14: ${uid}" },`);
+    lines.push(`defineVirtualDevice(${jsString(`wd14_${uid}`)}, {`);
+    lines.push(`  title: { ru: ${jsString(`WD-14: ${title}`)}, en: ${jsString(`WD-14: ${uid}`)} },`);
     lines.push(`  cells: {`);
     lines.push(`    "Input": { type: "switch", value: false, readonly: true },`);
     lines.push(`    "Input Single Press Counter": { type: "value", value: 0, readonly: true },`);
@@ -476,8 +514,8 @@ function generateWd14CountersRule(wd14) {
     lines.push(`  var longTimer = null;`);
     lines.push(`  var isLong = false;\n`);
 
-    lines.push(`  defineRule("wd14_rule_${uid}", {`);
-    lines.push(`    whenChanged: "${inp.topic}",`);
+    lines.push(`  defineRule(${jsString(`wd14_rule_${uid}`)}, {`);
+    lines.push(`    whenChanged: ${jsString(inp.topic)},`);
     lines.push(`    then: function (newValue) {`);
     lines.push(`      dev["wd14_${uid}/Input"] = !!newValue;`);
     lines.push(`      if (newValue) {`);
@@ -513,13 +551,19 @@ function generateWd14CountersRule(wd14) {
 
 function writeRuleFile(fileObj) {
   if (!fileObj) return false;
+  let temporaryPath = '';
   try {
     if (!fs.existsSync(RULES_DIR)) fs.mkdirSync(RULES_DIR, { recursive: true });
     const fullPath = path.join(RULES_DIR, fileObj.filename);
-    fs.writeFileSync(fullPath, fileObj.code, 'utf8');
+    temporaryPath = `${fullPath}.${process.pid}.tmp`;
+    fs.writeFileSync(temporaryPath, fileObj.code, 'utf8');
+    fs.renameSync(temporaryPath, fullPath);
     console.log(`[RULES] Успешно записан файл: ${fullPath}`);
     return true;
   } catch (e) {
+    if (temporaryPath && fs.existsSync(temporaryPath)) {
+      try { fs.unlinkSync(temporaryPath); } catch (_) {}
+    }
     console.error(`[RULES] Ошибка записи ${fileObj.filename}:`, e.message);
     return false;
   }
@@ -702,6 +746,268 @@ function processConfigActions() {
     saveConfig(cfg);
   }
 }
+
+const BUILDER_TABS = new Set(['relay', 'dimmer', 'master', 'wd14']);
+
+function getRuleFiles(tab, data) {
+  if (tab === 'relay') {
+    const rule = generateRelayRule(data);
+    return rule ? [rule] : [];
+  }
+  if (tab === 'dimmer') {
+    const rule = generateDimmerRule(data);
+    return rule ? [rule] : [];
+  }
+  if (tab === 'wd14') {
+    const rule = generateWd14CountersRule(data);
+    return rule ? [rule] : [];
+  }
+  if (tab === 'master') {
+    const rules = [];
+    if (data.global_master) {
+      const globalRule = generateMasterRule(data.global_master, true, 0);
+      if (globalRule) rules.push(globalRule);
+    }
+    (data.local_masters || []).forEach((master, index) => {
+      const localRule = generateMasterRule(master, false, index);
+      if (localRule) rules.push(localRule);
+    });
+    return rules;
+  }
+  return [];
+}
+
+function getDefaultBuilder(tab) {
+  const defaults = {
+    relay: {
+      save_rule: false,
+      save_and_clear: false,
+      custom_filename: '',
+      input_topic: '',
+      event_type: 'single_counter',
+      action: 'toggle',
+      pulse_ms: 500,
+      delay_ms: 0,
+      targets: []
+    },
+    dimmer: {
+      save_rule: false,
+      save_and_clear: false,
+      custom_filename: '',
+      input_base_topic: '',
+      toggle_event: 'single',
+      dim_event: 'long',
+      dimmer_type: 'wb_led',
+      step_percent: 2,
+      tick_ms: 50,
+      targets: []
+    },
+    master: {
+      discover_outputs: false,
+      global_master: {
+        save_rule: false,
+        clear_only: false,
+        select_all: false,
+        deselect_all: false,
+        trigger_topic: '',
+        delay_sec: 0,
+        outputs: []
+      },
+      local_masters: []
+    },
+    wd14: {
+      save_rule: false,
+      double_press_ms: 300,
+      long_press_ms: 800,
+      inputs: []
+    }
+  };
+  if (!Object.prototype.hasOwnProperty.call(defaults, tab)) return null;
+  return defaults[tab];
+}
+
+function clearActionFlags(tab, data) {
+  const result = JSON.parse(JSON.stringify(data || {}));
+  if (tab === 'relay' || tab === 'dimmer') {
+    result.save_rule = false;
+    result.save_and_clear = false;
+  } else if (tab === 'wd14') {
+    result.save_rule = false;
+  } else if (tab === 'master') {
+    result.discover_outputs = false;
+    if (result.global_master) {
+      result.global_master.save_rule = false;
+      result.global_master.clear_only = false;
+      result.global_master.select_all = false;
+      result.global_master.deselect_all = false;
+    }
+    (result.local_masters || []).forEach(master => {
+      master.save_rule = false;
+      master.select_all = false;
+      master.deselect_all = false;
+    });
+  }
+  return result;
+}
+
+function sendJson(res, status, value) {
+  const body = JSON.stringify(value);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.end(body);
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    let tooLarge = false;
+    req.on('data', chunk => {
+      if (tooLarge) return;
+      body += chunk;
+      if (body.length > 1024 * 1024) {
+        tooLarge = true;
+        body = '';
+      }
+    });
+    req.on('end', () => {
+      if (tooLarge) return reject(new Error('Размер запроса превышает 1 МБ'));
+      try {
+        resolve(JSON.parse(body || '{}'));
+      } catch (e) {
+        reject(new Error('Некорректный JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function getMonitorState() {
+  return {
+    active_inputs: activeInputs.size > 0
+      ? Array.from(activeInputs)
+      : ['Нет зажатых входов'],
+    history: pressHistory.slice(0, 10)
+  };
+}
+
+async function handleUiRequest(req, res) {
+  const url = new URL(req.url, `http://${UI_HOST}:${UI_PORT}`);
+  if (url.pathname.startsWith('/api/')) {
+    if (req.method === 'GET' && url.pathname === '/api/state') {
+      return sendJson(res, 200, {
+        config: loadConfig() || {},
+        devices: Array.from(discoveredTopics.values()).sort((a, b) => a.topic.localeCompare(b.topic)),
+        outputs: Array.from(discoveredOutputs.values()).sort((a, b) => a.topic.localeCompare(b.topic)),
+        monitor: getMonitorState()
+      });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/monitor') {
+      return sendJson(res, 200, getMonitorState());
+    }
+
+    if (req.method === 'POST' && (url.pathname === '/api/preview' || url.pathname === '/api/save' || url.pathname === '/api/clear')) {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+      const tab = body.tab;
+      if (!BUILDER_TABS.has(tab)) {
+        return sendJson(res, 400, { error: 'Неизвестный конструктор.' });
+      }
+
+      const cfg = loadConfig() || {};
+      if (!cfg.preview) cfg.preview = {};
+
+      if (url.pathname === '/api/preview') {
+        const data = clearActionFlags(tab, body.data || {});
+        const files = getRuleFiles(tab, data);
+        return sendJson(res, 200, {
+          files,
+          code: files.map(file => `// Файл: ${file.filename}\n${file.code}`).join('\n\n')
+        });
+      }
+
+      if (url.pathname === '/api/clear') {
+        cfg[tab] = getDefaultBuilder(tab);
+        cfg.preview.status = 'Конструктор очищен. Сохранённые файлы правил не удалены.';
+        cfg.preview.code = '';
+        if (!saveConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить конфигурацию.' });
+        return sendJson(res, 200, { ok: true, config: cfg, status: cfg.preview.status });
+      }
+
+      const data = clearActionFlags(tab, body.data || {});
+      const files = getRuleFiles(tab, data);
+      cfg[tab] = data;
+      cfg.preview.code = files.map(file => `// Файл: ${file.filename}\n${file.code}`).join('\n\n');
+      if (!files.length) {
+        cfg.preview.status = 'Не записано: заполните обязательные поля конструктора.';
+        if (!saveConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить конфигурацию.' });
+        return sendJson(res, 422, { error: cfg.preview.status, config: cfg, code: cfg.preview.code });
+      }
+
+      if (!saveConfig(cfg)) return sendJson(res, 500, { error: 'Не удалось сохранить конфигурацию.' });
+      const results = files.map(file => ({
+        filename: file.filename,
+        ok: writeRuleFile(file)
+      }));
+      const failed = results.filter(result => !result.ok);
+      cfg.preview.status = failed.length
+        ? `Ошибка записи: ${failed.map(result => result.filename).join(', ')}`
+        : `Записано в /etc/wb-rules: ${results.map(result => result.filename).join(', ')}`;
+      saveConfig(cfg);
+      if (failed.length) return sendJson(res, 500, { error: cfg.preview.status, results, config: cfg, code: cfg.preview.code });
+      return sendJson(res, 200, { ok: true, results, config: cfg, status: cfg.preview.status, code: cfg.preview.code });
+    }
+
+    return sendJson(res, 404, { error: 'API-адрес не найден.' });
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' });
+    return res.end();
+  }
+  const asset = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  if (!['index.html', 'app.js', 'styles.css'].includes(asset)) {
+    res.writeHead(404);
+    return res.end('Not found');
+  }
+  const assetPath = path.join(UI_DIR, asset);
+  try {
+    const content = fs.readFileSync(assetPath);
+    const types = { 'index.html': 'text/html; charset=utf-8', 'app.js': 'text/javascript; charset=utf-8', 'styles.css': 'text/css; charset=utf-8' };
+    res.writeHead(200, {
+      'Content-Type': types[asset],
+      'Content-Length': content.length,
+      'Cache-Control': 'no-cache',
+      'Content-Security-Policy': "default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'self'",
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'same-origin'
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(content);
+  } catch (e) {
+    console.error('[UI] Ошибка чтения файла интерфейса:', e.message);
+    res.writeHead(500);
+    return res.end('UI asset unavailable');
+  }
+}
+
+const uiServer = http.createServer((req, res) => {
+  handleUiRequest(req, res).catch(e => {
+    console.error('[UI] Ошибка запроса:', e.message);
+    if (!res.headersSent) sendJson(res, 500, { error: 'Внутренняя ошибка сервера.' });
+    else res.destroy();
+  });
+});
+
+uiServer.on('error', e => console.error('[UI] Не удалось запустить web-интерфейс:', e.message));
+uiServer.listen(UI_PORT, UI_HOST, () => console.log(`[UI] Конструктор доступен HomeUI через защищённый gate на порту ${UI_PORT}`));
 
 client.on('connect', () => {
   console.log('[MQTT] Подключено к локальному брокеру Wiren Board');

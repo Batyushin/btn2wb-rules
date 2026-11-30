@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="1.0.8"
+PKG_VER="1.0.9"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
@@ -16,11 +16,13 @@ mkdir -p "${BUILD_DIR}/DEBIAN"
 mkdir -p "${BUILD_DIR}/usr/lib/${PKG_NAME}"
 mkdir -p "${BUILD_DIR}/etc"
 mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas"
+mkdir -p "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d"
 mkdir -p "${BUILD_DIR}/usr/lib/systemd/system"
 
 cp -r src/* "${BUILD_DIR}/usr/lib/${PKG_NAME}/"
 cp config/btn2wb-rules.conf "${BUILD_DIR}/etc/btn2wb-rules.conf"
 cp config/btn2wb-rules.schema.json "${BUILD_DIR}/usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json"
+cp config/btn2wb-rules.gate.json "${BUILD_DIR}/usr/share/wb-mqtt-homeui/gates.d/btn2wb-rules.json"
 cp systemd/btn2wb-rules.service "${BUILD_DIR}/usr/lib/systemd/system/btn2wb-rules.service"
 
 cat <<EOF > "${BUILD_DIR}/DEBIAN/control"
@@ -29,7 +31,7 @@ Version: ${PKG_VER}
 Section: misc
 Priority: optional
 Architecture: all
-Depends: nodejs, mosquitto, wb-rules
+Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Description: Visual constructor of native wb-rules scripts for Wiren Board
  Generates standalone /etc/wb-rules/*.js files for relays, wb-led/DALI dimmers,
@@ -47,6 +49,8 @@ systemctl daemon-reload
 systemctl enable btn2wb-rules.service
 systemctl restart btn2wb-rules.service
 systemctl restart wb-mqtt-confed.service || true
+systemctl restart wb-mqtt-homeui.service || true
+systemctl reload nginx.service || true
 exit 0
 EOF
 chmod 755 "${BUILD_DIR}/DEBIAN/postinst"
@@ -67,6 +71,8 @@ cat <<'EOF' > "${BUILD_DIR}/DEBIAN/postrm"
 set -e
 systemctl daemon-reload
 systemctl restart wb-mqtt-confed.service || true
+systemctl restart wb-mqtt-homeui.service || true
+systemctl reload nginx.service || true
 if [ "$1" = "purge" ]; then
   rm -f /etc/btn2wb-rules.conf
 fi
