@@ -31,7 +31,7 @@ Version: ${PKG_VER}
 Section: misc
 Priority: optional
 Architecture: all
-Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui
+Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui (>= 2.241.0)
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Description: Visual constructor of native wb-rules scripts for Wiren Board
  Generates standalone /etc/wb-rules/*.js files for relays, wb-led/DALI dimmers,
