@@ -6,11 +6,13 @@
     "path": "/etc/btn2wb-rules.conf",
     "service": "btn2wb-rules"
   },
-  "format": "tabs",
   "properties": {
     "monitor": {
       "type": "object",
       "title": "📡 Монитор входов (Прозвонка)",
+      "options": {
+        "collapsed": true
+      },
       "propertyOrder": 10,
       "properties": {
         "active_inputs": {
@@ -28,7 +30,7 @@
         "history": {
           "type": "string",
           "format": "textarea",
-          "title": "Последние 10 нажатий (также доступно в реальном времени в Устройства → Монитор входов btn2wb)",
+          "title": "Последние 10 нажатий (также в реальном времени в Устройства → Монитор входов btn2wb)",
           "readonly": true,
           "propertyOrder": 30
         }
@@ -37,6 +39,9 @@
     "relay": {
       "type": "object",
       "title": "💡 Вход → Реле",
+      "options": {
+        "collapsed": true
+      },
       "propertyOrder": 20,
       "properties": {
         "save_rule": {
@@ -60,10 +65,21 @@
           "default": false,
           "propertyOrder": 30
         },
+        "input_select": {
+          "type": "string",
+          "format": "select2",
+          "title": "Выбор входа из списка (с поиском)",
+          "enum": [""],
+          "options": {
+            "enum_titles": ["— Выберите вход из списка или введите вручную ниже —"]
+          },
+          "default": "",
+          "propertyOrder": 40
+        },
         "input_topic": {
           "type": "string",
-          "title": "Базовый топик входа (например: wb-mr6cv3_88/Input 5 или wb-gpio/EXT1_IN1)",
-          "propertyOrder": 40
+          "title": "Или топик входа вручную (приоритетнее списка, например: wb-mr6cv3_88/Input 5)",
+          "propertyOrder": 45
         },
         "event_type": {
           "type": "string",
@@ -134,13 +150,23 @@
           "items": {
             "type": "object",
             "properties": {
+              "topic_select": {
+                "type": "string",
+                "format": "select2",
+                "title": "Выход из списка",
+                "enum": [""],
+                "options": {
+                  "enum_titles": ["— Выберите выход —"]
+                },
+                "default": ""
+              },
               "topic": {
                 "type": "string",
-                "title": "Топик выхода (например: wb-mr6cv3_88/K1)"
+                "title": "Или вручную (например: wb-mr6cv3_88/K1)"
               },
               "comment": {
                 "type": "string",
-                "title": "Комментарий (необязательно)"
+                "title": "Комментарий"
               }
             }
           }
@@ -150,6 +176,9 @@
     "dimmer": {
       "type": "object",
       "title": "🔆 Диммеры (wb-led / DALI)",
+      "options": {
+        "collapsed": true
+      },
       "propertyOrder": 30,
       "properties": {
         "save_rule": {
@@ -173,10 +202,21 @@
           "default": false,
           "propertyOrder": 30
         },
+        "input_select": {
+          "type": "string",
+          "format": "select2",
+          "title": "Выбор входа из списка (с поиском)",
+          "enum": [""],
+          "options": {
+            "enum_titles": ["— Выберите вход из списка или введите вручную ниже —"]
+          },
+          "default": "",
+          "propertyOrder": 40
+        },
         "input_base_topic": {
           "type": "string",
-          "title": "Базовый топик входа (например: wb-mr6cv3_88/Input 5)",
-          "propertyOrder": 40
+          "title": "Или базовый топик входа вручную (например: wb-mr6cv3_88/Input 5)",
+          "propertyOrder": 45
         },
         "dimmer_type": {
           "type": "string",
@@ -250,14 +290,24 @@
         "targets": {
           "type": "array",
           "format": "table",
-          "title": "Каналы диммеров (для wb-led укажите базовый топик канала: wb-led_50/Channel 2; для DALI: dali_logic_lite_ps_x1_1/Group 1 Brightness)",
+          "title": "Каналы диммеров (для wb-led: wb-led_50/Channel 2; для DALI: dali_logic_lite_ps_x1_1/Group 1 Brightness)",
           "propertyOrder": 110,
           "items": {
             "type": "object",
             "properties": {
+              "topic_select": {
+                "type": "string",
+                "format": "select2",
+                "title": "Канал из списка",
+                "enum": [""],
+                "options": {
+                  "enum_titles": ["— Выберите канал диммера —"]
+                },
+                "default": ""
+              },
               "topic": {
                 "type": "string",
-                "title": "Топик канала / группы"
+                "title": "Или топик вручную"
               },
               "comment": {
                 "type": "string",
@@ -271,6 +321,9 @@
     "master": {
       "type": "object",
       "title": "🛑 Мастер-выключатели",
+      "options": {
+        "collapsed": true
+      },
       "propertyOrder": 40,
       "properties": {
         "discover_outputs": {
@@ -313,9 +366,20 @@
               "default": false,
               "propertyOrder": 40
             },
+            "trigger_select": {
+              "type": "string",
+              "format": "select2",
+              "title": "Кнопка запуска из списка",
+              "enum": [""],
+              "options": {
+                "enum_titles": ["— Выберите вход или введите топик счётчика ниже —"]
+              },
+              "default": "",
+              "propertyOrder": 48
+            },
             "trigger_topic": {
               "type": "string",
-              "title": "Топик кнопки запуска (например: wb-mr6cv3_88/Input 0 Long Press Counter)",
+              "title": "Или топик запуска вручную (например: wb-mr6cv3_88/Input 0 Long Press Counter)",
               "propertyOrder": 50
             },
             "delay_sec": {
@@ -399,15 +463,26 @@
                 "default": false,
                 "propertyOrder": 40
               },
+              "trigger_select": {
+                "type": "string",
+                "format": "select2",
+                "title": "Кнопка запуска из списка",
+                "enum": [""],
+                "options": {
+                  "enum_titles": ["— Выберите вход или введите топик ниже —"]
+                },
+                "default": "",
+                "propertyOrder": 48
+              },
               "trigger_topic": {
                 "type": "string",
-                "title": "Топик кнопки запуска (например: wb-mr6cv3_88/Input 2 Double Press Counter)",
+                "title": "Или топик запуска вручную (например: wb-mr6cv3_88/Input 2 Double Press Counter)",
                 "propertyOrder": 50
               },
               "outputs": {
                 "type": "array",
                 "format": "table",
-                "title": "Нагрузки зоны (если хоть одна включена — гасит всё)",
+                "title": "Нагрузки зоны",
                 "propertyOrder": 60,
                 "items": {
                   "type": "object",
@@ -451,6 +526,9 @@
       "type": "object",
       "title": "⏱ Входы WD-14 (Таймеры)",
       "description": "Создаёт виртуальные счётчики Single / Double / Long Press Counter для модулей сухих контактов WBIO-DI-WD-14 (wb-gpio/EXT*_IN*), чтобы использовать их наравне с релейными входами.",
+      "options": {
+        "collapsed": true
+      },
       "propertyOrder": 50,
       "properties": {
         "save_rule": {
@@ -480,9 +558,19 @@
           "items": {
             "type": "object",
             "properties": {
+              "topic_select": {
+                "type": "string",
+                "format": "select2",
+                "title": "Вход WD-14 из списка",
+                "enum": [""],
+                "options": {
+                  "enum_titles": ["— Выберите вход WD-14 —"]
+                },
+                "default": ""
+              },
               "topic": {
                 "type": "string",
-                "title": "Топик входа (например: wb-gpio/EXT1_IN1)"
+                "title": "Или вручную (например: wb-gpio/EXT1_IN1)"
               },
               "comment": {
                 "type": "string",
