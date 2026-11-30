@@ -6,6 +6,7 @@ const http = require('http');
 const mqtt = require('mqtt');
 
 const CONFIG_PATH = '/etc/btn2wb-rules.conf';
+const SPRUTHUB_CONFIG_PATH = '/etc/spruthub2wb.conf';
 const NATIVE_CONFIG_PATH = '/var/lib/btn2wb-rules/native-logic-ui.json';
 const LEGACY_NATIVE_CONFIG_PATH = '/etc/btn2wb-native-logic.conf';
 const SERIAL_CONFIG_PATH = '/etc/wb-mqtt-serial.conf';
@@ -1131,15 +1132,18 @@ function generateWd14CountersRule(wd14) {
 
   inputs.forEach(inp => {
     const uid = sanitizeName(inp.topic);
-    const title = inp.comment || inp.topic;
+    const topicName = inp.topic.replace(/^wb-gpio\//i, '');
+    const title = inp.comment && inp.comment.trim()
+      ? inp.comment.trim()
+      : `Дискретный вход ${topicName}`;
 
     lines.push(`defineVirtualDevice(${jsString(`wd14_${uid}`)}, {`);
     lines.push(`  title: { ru: ${jsString(`WD-14: ${title}`)}, en: ${jsString(`WD-14: ${uid}`)} },`);
     lines.push(`  cells: {`);
-    lines.push(`    "Input": { type: "switch", value: false, readonly: true },`);
-    lines.push(`    "Input Single Press Counter": { type: "value", value: 0, readonly: true },`);
-    lines.push(`    "Input Double Press Counter": { type: "value", value: 0, readonly: true },`);
-    lines.push(`    "Input Long Press Counter": { type: "value", value: 0, readonly: true }`);
+    lines.push(`    "Input": { title: { ru: "Вход", en: "Input" }, type: "switch", value: false, readonly: true, order: 1 },`);
+    lines.push(`    "Input Single Press Counter": { title: { ru: "Счётчик одиночных нажатий", en: "Single Press Counter" }, type: "value", value: 0, readonly: true, order: 2 },`);
+    lines.push(`    "Input Double Press Counter": { title: { ru: "Счётчик двойных нажатий", en: "Double Press Counter" }, type: "value", value: 0, readonly: true, order: 3 },`);
+    lines.push(`    "Input Long Press Counter": { title: { ru: "Счётчик долгих нажатий", en: "Long Press Counter" }, type: "value", value: 0, readonly: true, order: 4 }`);
     lines.push(`  }`);
     lines.push(`});\n`);
 
@@ -1147,26 +1151,47 @@ function generateWd14CountersRule(wd14) {
     lines.push(`  var clickCount = 0;`);
     lines.push(`  var clickTimer = null;`);
     lines.push(`  var longTimer = null;`);
-    lines.push(`  var isLong = false;\n`);
+    lines.push(`  var isLong = false;`);
+    lines.push(`  var isPressed = false;\n`);
 
     lines.push(`  defineRule(${jsString(`wd14_rule_${uid}`)}, {`);
     lines.push(`    whenChanged: ${jsString(inp.topic)},`);
     lines.push(`    then: function (newValue) {`);
-    lines.push(`      dev["wd14_${uid}/Input"] = !!newValue;`);
-    lines.push(`      if (newValue) {`);
+    lines.push(`      var normalized = String(newValue).toLowerCase();`);
+    lines.push(`      var pressed = newValue === true || newValue === 1 || normalized === "1" || normalized === "true" || normalized === "on";`);
+    lines.push(`      dev["wd14_${uid}/Input"] = pressed;`);
+    lines.push(`      if (pressed) {`);
+    lines.push(`        if (isPressed) return;`);
+    lines.push(`        isPressed = true;`);
     lines.push(`        isLong = false;`);
+    lines.push(`        if (clickCount > 0 && clickTimer) { clearTimeout(clickTimer); clickTimer = null; }`);
+    lines.push(`        if (longTimer) clearTimeout(longTimer);`);
     lines.push(`        longTimer = setTimeout(function () {`);
+    lines.push(`          longTimer = null;`);
+    lines.push(`          if (!isPressed) return;`);
     lines.push(`          isLong = true;`);
+    lines.push(`          if (clickCount > 0) {`);
+    lines.push(`            dev["wd14_${uid}/Input Single Press Counter"] = (dev["wd14_${uid}/Input Single Press Counter"] || 0) + 1;`);
+    lines.push(`          }`);
     lines.push(`          clickCount = 0;`);
     lines.push(`          if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }`);
     lines.push(`          dev["wd14_${uid}/Input Long Press Counter"] = (dev["wd14_${uid}/Input Long Press Counter"] || 0) + 1;`);
     lines.push(`        }, wd14_longMs);`);
     lines.push(`      } else {`);
+    lines.push(`        if (!isPressed) return;`);
+    lines.push(`        isPressed = false;`);
     lines.push(`        if (longTimer) { clearTimeout(longTimer); longTimer = null; }`);
-    lines.push(`        if (isLong) return;`);
+    lines.push(`        if (isLong) { isLong = false; return; }`);
     lines.push(`        clickCount++;`);
+    lines.push(`        if (clickCount >= 2) {`);
+    lines.push(`          if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }`);
+    lines.push(`          dev["wd14_${uid}/Input Double Press Counter"] = (dev["wd14_${uid}/Input Double Press Counter"] || 0) + 1;`);
+    lines.push(`          clickCount = 0;`);
+    lines.push(`          return;`);
+    lines.push(`        }`);
     lines.push(`        if (clickTimer) clearTimeout(clickTimer);`);
     lines.push(`        clickTimer = setTimeout(function () {`);
+    lines.push(`          clickTimer = null;`);
     lines.push(`          if (clickCount === 1) {`);
     lines.push(`            dev["wd14_${uid}/Input Single Press Counter"] = (dev["wd14_${uid}/Input Single Press Counter"] || 0) + 1;`);
     lines.push(`          } else if (clickCount >= 2) {`);
@@ -1649,6 +1674,78 @@ function getMonitorState() {
   };
 }
 
+function readSpruthubConfigForUi() {
+  if (!fs.existsSync(SPRUTHUB_CONFIG_PATH) || !fs.existsSync('/usr/lib/spruthub2wb/index.js')) {
+    return {
+      available: false,
+      message: 'Служба spruthub2wb не установлена. Установите её, чтобы управлять устройствами Sprut.hub из этого раздела.'
+    };
+  }
+  const config = JSON.parse(fs.readFileSync(SPRUTHUB_CONFIG_PATH, 'utf8'));
+  const devices = Array.isArray(config.devices) ? config.devices : [];
+  return {
+    available: true,
+    status: `В списке ${devices.length} устройств, включено: ${devices.filter(device => device.enabled).length}.`,
+    config: {
+      base_topic: typeof config.base_topic === 'string' ? config.base_topic : '',
+      auto_discover: config.auto_discover !== false,
+      devices: devices
+        .map(device => ({
+          id: String(device.id == null ? '' : device.id),
+          sprut_name: String(device.sprut_name || ''),
+          custom_name: String(device.custom_name || ''),
+          enabled: Boolean(device.enabled)
+        }))
+        .sort((a, b) => Number(a.id) - Number(b.id))
+    }
+  };
+}
+
+function updateSpruthubConfigFromUi(body) {
+  if (!fs.existsSync(SPRUTHUB_CONFIG_PATH) || !fs.existsSync('/usr/lib/spruthub2wb/index.js')) {
+    return { error: 'Служба spruthub2wb не установлена.', status: 404 };
+  }
+  if (typeof body.base_topic !== 'string' || !/^[A-Za-z0-9._-]{0,128}$/.test(body.base_topic.trim())) {
+    return { error: 'Базовый MQTT-топик должен содержать только буквы, цифры, точку, дефис или подчёркивание.', status: 400 };
+  }
+  if (typeof body.auto_discover !== 'boolean' || !Array.isArray(body.devices) || body.devices.length > 2000) {
+    return { error: 'Проверьте параметры интеграции и список устройств.', status: 400 };
+  }
+
+  const current = JSON.parse(fs.readFileSync(SPRUTHUB_CONFIG_PATH, 'utf8'));
+  const updates = new Map();
+  for (const device of body.devices) {
+    if (!device || !/^\d+$/.test(String(device.id || '')) || typeof device.enabled !== 'boolean') {
+      return { error: 'В списке устройств обнаружена некорректная запись.', status: 400 };
+    }
+    const customName = String(device.custom_name || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+    if (customName.length > 100) return { error: 'Имя устройства не должно быть длиннее 100 символов.', status: 400 };
+    updates.set(String(device.id), { enabled: device.enabled, custom_name: customName });
+  }
+
+  current.base_topic = body.base_topic.trim();
+  current.auto_discover = body.auto_discover;
+  current.devices = (Array.isArray(current.devices) ? current.devices : []).map(device => {
+    const update = updates.get(String(device.id));
+    return update ? Object.assign({}, device, update) : device;
+  });
+
+  const temporaryPath = `${SPRUTHUB_CONFIG_PATH}.${process.pid}.tmp`;
+  try {
+    const mode = fs.statSync(SPRUTHUB_CONFIG_PATH).mode & 0o777;
+    fs.writeFileSync(temporaryPath, JSON.stringify(current, null, 2), { encoding: 'utf8', mode });
+    fs.renameSync(temporaryPath, SPRUTHUB_CONFIG_PATH);
+  } catch (error) {
+    try { fs.unlinkSync(temporaryPath); } catch (_) {}
+    console.error('[SPRUThub] Ошибка записи настроек:', error.message);
+    return { error: 'Не удалось сохранить настройки Sprut.hub.', status: 500 };
+  }
+
+  const result = readSpruthubConfigForUi();
+  result.status = `Сохранено. Служба применит настройки автоматически. Включено устройств: ${current.devices.filter(device => device.enabled).length}.`;
+  return result;
+}
+
 async function handleUiRequest(req, res) {
   const url = new URL(req.url, `http://${UI_HOST}:${UI_PORT}`);
   if (url.pathname.startsWith('/api/')) {
@@ -1666,6 +1763,30 @@ async function handleUiRequest(req, res) {
     }
     if (req.method === 'GET' && url.pathname === '/api/monitor') {
       return sendJson(res, 200, getMonitorState());
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/spruthub') {
+      try {
+        return sendJson(res, 200, readSpruthubConfigForUi());
+      } catch (error) {
+        console.error('[SPRUThub] Ошибка чтения настроек:', error.message);
+        return sendJson(res, 500, { error: 'Не удалось прочитать настройки Sprut.hub.' });
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/spruthub') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (error) {
+        return sendJson(res, 400, { error: error.message });
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return sendJson(res, 400, { error: 'Некорректные настройки Sprut.hub.' });
+      }
+      const result = updateSpruthubConfigFromUi(body);
+      if (result.error) return sendJson(res, result.status || 500, { error: result.error });
+      return sendJson(res, 200, result);
     }
 
     if (req.method === 'GET' && url.pathname === '/api/native-logic') {

@@ -1,7 +1,7 @@
 {
   "name": "btn2wb-rules",
-  "version": "2.1.4",
-  "description": "Визуальный конструктор wb-rules и настройка штатной логики WB-MR6C для Wiren Board",
+  "version": "2.2.0",
+  "description": "Автоматизация Wiren Board: правила, настройка модулей и интеграции",
   "main": "index.js",
   "author": "Дмитрий Батюшин (@red_ik)",
   "license": "MIT",

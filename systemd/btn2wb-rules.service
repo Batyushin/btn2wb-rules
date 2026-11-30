@@ -1,5 +1,5 @@
 [Unit]
-Description=btn2wb-rules — Конструктор правил wb-rules для Wiren Board
+Description=Автоматизация WB — правила и интеграции для Wiren Board
 After=network.target mosquitto.service wb-mqtt-confed.service wb-rules.service
 Wants=mosquitto.service
 

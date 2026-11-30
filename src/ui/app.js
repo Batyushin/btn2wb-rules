@@ -1,5 +1,5 @@
 const API = '/api';
-const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], nativeLogic: null, nativePlanReady: false, nativeBusy: false, tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
+const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], nativeLogic: null, nativePlanReady: false, nativeBusy: false, spruthub: null, spruthubBusy: false, spruthubDirty: false, tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
 
 const defaults = {
   relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
@@ -15,7 +15,7 @@ const tabInfo = {
   relay: { title: 'Вход → выход', description: 'Свяжите вход или кнопку с одним или несколькими выходами.' },
   dimmer: { title: 'Диммер', description: 'Настройте включение и плавное изменение яркости по нажатию.' },
   master: { title: 'Мастеры', description: 'Настройте один мастер за раз. Для следующей зоны очистите форму и соберите новое правило.' },
-  wd14: { title: 'WBIO-DI-WD-14', description: 'Создайте счётчики одиночных, двойных и долгих нажатий.' },
+  wd14: { title: 'Счётчики дискретных входов', description: 'Создайте счётчики одиночных, двойных и долгих нажатий для WD-14.' },
   dali3: { title: 'Диммирование WB-DALI3', description: 'Свяжите входы с группами DALI и настройте общее диммирование.' },
   motion: { title: 'Датчик движения', description: 'Включайте свет при движении и выключайте после заданной паузы.' },
   custom: { title: 'Пустой сценарий', description: 'Вставьте готовый код wb-rules, проверьте имя файла и сохраните его на контроллер.' }
@@ -25,6 +25,7 @@ const form = document.getElementById('builderForm');
 const builderPanel = document.getElementById('builderPanel');
 const monitorPanel = document.getElementById('monitorPanel');
 const nativeLogicPanel = document.getElementById('nativeLogicPanel');
+const sprutPanel = document.getElementById('sprutPanel');
 const previewPanel = document.getElementById('previewPanel');
 const actionBar = document.getElementById('actionBar');
 const generatedCode = document.getElementById('generatedCode');
@@ -309,7 +310,7 @@ function renderWd14() {
       ${fieldInput('wd14.double_press_ms', 'Окно двойного нажатия, мс', d.double_press_ms, { type: 'number', min: 1, span: 6 })}
       ${fieldInput('wd14.long_press_ms', 'Время долгого удержания, мс', d.long_press_ms, { type: 'number', min: 1, span: 6 })}
     </div>
-    ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход', 'discreteInputTopics', 'Название счётчика (необязательно)')}
+    ${targetRows('wd14.inputs', d.inputs || [], 'Дискретные входы', 'Добавить вход', 'discreteInputTopics', 'Имя виртуального устройства (необязательно)')}
   </section>`;
 }
 
@@ -401,6 +402,38 @@ function renderMonitor(monitor = {}) {
   renderTopicList('inputHistory', monitor.history || [], 'Событий пока не было');
 }
 
+function renderSpruthub() {
+  const result = state.spruthub || { available: false, message: 'Загрузка настроек Sprut.hub…' };
+  const available = Boolean(result.available && result.config);
+  const config = result.config || { base_topic: '', auto_discover: true, devices: [] };
+  document.getElementById('sprutStatus').textContent = state.spruthubDirty
+    ? 'Есть несохранённые изменения.'
+    : result.status || (available ? 'Настройки интеграции загружены.' : 'Интеграция Sprut.hub недоступна.');
+  document.getElementById('sprutUnavailable').hidden = available;
+  document.getElementById('sprutUnavailable').textContent = available ? '' : (result.message || result.error || 'Установите пакет spruthub2wb, чтобы управлять интеграцией из этой страницы.');
+  document.getElementById('sprutSettings').hidden = !available;
+  document.getElementById('sprutBaseTopic').value = config.base_topic || '';
+  document.getElementById('sprutAutoDiscover').checked = config.auto_discover !== false;
+  const devices = Array.isArray(config.devices) ? config.devices : [];
+  document.getElementById('sprutDeviceCount').textContent = devices.length
+    ? `Найдено устройств: ${devices.length}. Отметьте те, которые нужно передавать в Wiren Board.`
+    : 'Устройства появятся здесь после обнаружения аксессуаров Sprut.hub.';
+  document.getElementById('sprutDeviceList').innerHTML = devices.length
+    ? devices.map(device => {
+      const id = String(device.id || '');
+      const name = String(device.sprut_name || `Аксессуар ${id}`);
+      const search = `${id} ${name} ${device.custom_name || ''}`.toLowerCase();
+      return `<div class="sprut-device-row" data-sprut-row data-sprut-id="${escapeHtml(id)}" data-search="${escapeHtml(search)}">
+        <label class="sprut-device-select"><input type="checkbox" data-sprut-enabled ${device.enabled ? 'checked' : ''}><span>Передавать</span></label>
+        <div class="sprut-device-copy"><strong>${escapeHtml(name)}</strong><span>ID ${escapeHtml(id)}</span></div>
+        <label class="sprut-name-field"><span>Имя в Wiren Board</span><input class="row-input" type="text" data-sprut-name value="${escapeHtml(device.custom_name || '')}" placeholder="Использовать имя Sprut.hub" maxlength="100"></label>
+      </div>`;
+    }).join('')
+    : '<div class="empty-list">Пока нет обнаруженных аксессуаров. Проверьте MQTT-топик и подключение Sprut.hub.</div>';
+  document.getElementById('sprutSaveButton').disabled = !available || state.spruthubBusy;
+  document.getElementById('sprutRefreshButton').disabled = state.spruthubBusy;
+}
+
 form.addEventListener('submit', event => event.preventDefault());
 
 function selectTab(tab) {
@@ -408,26 +441,33 @@ function selectTab(tab) {
   state.previewRequest += 1;
   state.tab = tab;
   document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
+  const activeItem = document.querySelector(`.nav-item[data-tab="${tab}"]`);
+  if (activeItem) {
+    const parentGroup = activeItem.closest('.nav-group');
+    if (parentGroup) parentGroup.open = true;
+  }
+  builderPanel.hidden = true;
+  monitorPanel.hidden = true;
+  nativeLogicPanel.hidden = true;
+  sprutPanel.hidden = true;
+  previewPanel.hidden = true;
+  actionBar.hidden = true;
   if (tab === 'nativeLogic') {
-    builderPanel.hidden = true;
-    monitorPanel.hidden = true;
     nativeLogicPanel.hidden = false;
-    previewPanel.hidden = true;
-    actionBar.hidden = true;
     refreshNativeLogic();
     return;
   }
+  if (tab === 'spruthub') {
+    sprutPanel.hidden = false;
+    refreshSpruthub();
+    return;
+  }
   if (tab === 'monitor') {
-    builderPanel.hidden = true;
     monitorPanel.hidden = false;
-    nativeLogicPanel.hidden = true;
-    previewPanel.hidden = true;
-    actionBar.hidden = true;
     document.getElementById('pageTitle').textContent = 'Монитор входов';
     return;
   }
-  nativeLogicPanel.hidden = true;
-  monitorPanel.hidden = true;
+  builderPanel.hidden = false;
   previewPanel.hidden = false;
   actionBar.hidden = false;
   renderBuilder();
@@ -604,6 +644,94 @@ async function refreshNativeLogic() {
   }
 }
 
+function readSpruthubForm() {
+  return {
+    base_topic: document.getElementById('sprutBaseTopic').value.trim(),
+    auto_discover: document.getElementById('sprutAutoDiscover').checked,
+    devices: Array.from(document.querySelectorAll('#sprutDeviceList [data-sprut-row]')).map(row => ({
+      id: row.dataset.sprutId,
+      enabled: row.querySelector('[data-sprut-enabled]').checked,
+      custom_name: row.querySelector('[data-sprut-name]').value.trim()
+    }))
+  };
+}
+
+async function refreshSpruthub() {
+  const draft = state.spruthubDirty && state.spruthub ? readSpruthubForm() : null;
+  state.spruthubBusy = true;
+  document.getElementById('sprutRefreshButton').disabled = true;
+  document.getElementById('sprutSaveButton').disabled = true;
+  try {
+    const { body } = await api('/spruthub');
+    if (draft && body.config) {
+      const updates = new Map(draft.devices.map(device => [String(device.id), device]));
+      body.config = {
+        ...body.config,
+        base_topic: draft.base_topic,
+        auto_discover: draft.auto_discover,
+        devices: body.config.devices.map(device => Object.assign({}, device, updates.get(String(device.id)) || {}))
+      };
+    } else {
+      state.spruthubDirty = false;
+    }
+    state.spruthub = body;
+  } catch (error) {
+    if (state.spruthub && state.spruthub.available) {
+      state.spruthub = {
+        ...state.spruthub,
+        config: draft || state.spruthub.config,
+        status: `Не удалось обновить список: ${error.message}`
+      };
+    } else {
+      state.spruthub = { available: false, error: error.message };
+      state.spruthubDirty = false;
+    }
+  } finally {
+    state.spruthubBusy = false;
+    renderSpruthub();
+  }
+}
+
+function markSpruthubDirty() {
+  if (!state.spruthub || !state.spruthub.available) return;
+  state.spruthubDirty = true;
+  document.getElementById('sprutStatus').textContent = 'Есть несохранённые изменения.';
+  document.getElementById('sprutSaveButton').disabled = state.spruthubBusy;
+}
+
+async function saveSpruthub() {
+  const saveButton = document.getElementById('sprutSaveButton');
+  const refreshButton = document.getElementById('sprutRefreshButton');
+  state.spruthubBusy = true;
+  saveButton.disabled = true;
+  refreshButton.disabled = true;
+  document.getElementById('sprutStatus').textContent = 'Сохраняю настройки…';
+  try {
+    const { body } = await api('/spruthub', {
+      method: 'POST',
+      body: JSON.stringify(readSpruthubForm())
+    });
+    state.spruthub = body;
+    state.spruthubDirty = false;
+    renderSpruthub();
+    showToast(body.status || 'Настройки Sprut.hub сохранены');
+  } catch (error) {
+    document.getElementById('sprutStatus').textContent = error.message;
+    showToast(error.message, true);
+  } finally {
+    state.spruthubBusy = false;
+    saveButton.disabled = !state.spruthub || !state.spruthub.available;
+    refreshButton.disabled = false;
+  }
+}
+
+function filterSpruthubDevices() {
+  const query = document.getElementById('sprutDeviceSearch').value.trim().toLowerCase();
+  document.querySelectorAll('#sprutDeviceList [data-sprut-row]').forEach(row => {
+    row.hidden = query && !row.dataset.search.includes(query);
+  });
+}
+
 async function runNativeAction(action, extra = {}) {
   state.nativeBusy = true;
   renderNativeLogic();
@@ -633,6 +761,12 @@ async function refreshMonitor() {
 }
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
+const mobileNavQuery = window.matchMedia('(max-width: 768px)');
+function expandNavigationGroupsOnMobile() {
+  if (mobileNavQuery.matches) document.querySelectorAll('.nav-group').forEach(group => { group.open = true; });
+}
+expandNavigationGroupsOnMobile();
+mobileNavQuery.addEventListener('change', expandNavigationGroupsOnMobile);
 themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 sidebarToggle.addEventListener('click', () => setSidebarCollapsed(!appLayout.classList.contains('sidebar-collapsed')));
 
@@ -650,6 +784,13 @@ document.getElementById('nativeApplyButton').addEventListener('click', async () 
   });
 });
 document.getElementById('nativePlanPanel').addEventListener('change', renderNativeLogic);
+document.getElementById('sprutRefreshButton').addEventListener('click', () => refreshSpruthub());
+document.getElementById('sprutSaveButton').addEventListener('click', () => saveSpruthub());
+document.getElementById('sprutDeviceSearch').addEventListener('input', filterSpruthubDevices);
+document.getElementById('sprutSettings').addEventListener('input', event => {
+  if (event.target.id !== 'sprutDeviceSearch') markSpruthubDirty();
+});
+document.getElementById('sprutSettings').addEventListener('change', markSpruthubDirty);
 
 form.addEventListener('input', event => {
   if (event.target.tagName !== 'SELECT') handleFieldChange(event.target);

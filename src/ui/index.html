@@ -4,14 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
-    <title>Конструктор правил wb-rules</title>
+    <title>Автоматизация WB — Wiren Board</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/theme.js"></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
     <div class="app-layout">
-      <aside class="sidebar" aria-label="Панель конструктора">
+      <aside class="sidebar" aria-label="Навигация по автоматизации">
         <button id="sidebarToggle" class="sidebar-toggle" type="button" aria-label="Свернуть меню" title="Свернуть меню" aria-expanded="true">
           <span aria-hidden="true">‹</span>
         </button>
@@ -22,26 +22,45 @@
               <span>wb</span>
             </span>
             <div>
-              <strong>Конструктор правил</strong>
-              <span>btn2wb-rules</span>
+              <strong>Автоматизация WB</strong>
+              <span>Wiren Board</span>
             </div>
           </div>
         </div>
         <div class="sidebar-toolbar">
           <div id="connectionStatus" class="connection-status">Подключаемся…</div>
         </div>
-        <nav class="sidebar-nav" aria-label="Разделы конструктора">
-          <div class="nav-caption">КОНСТРУКТОРЫ</div>
-          <button class="nav-item active" data-tab="relay" type="button" aria-label="Вход → выход" title="Вход → выход"><span class="nav-icon" aria-hidden="true">↔</span><span class="nav-label">Вход → выход</span></button>
-          <button class="nav-item" data-tab="dimmer" type="button" aria-label="Диммер" title="Диммер"><span class="nav-icon" aria-hidden="true">◐</span><span class="nav-label">Диммер</span></button>
-          <button class="nav-item" data-tab="dali3" type="button" aria-label="WB-DALI3" title="WB-DALI3"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">WB-DALI3</span></button>
-          <button class="nav-item" data-tab="motion" type="button" aria-label="Датчик движения" title="Датчик движения"><span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-label">Датчик движения</span></button>
-          <button class="nav-item" data-tab="master" type="button" aria-label="Мастеры" title="Мастеры"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Мастеры</span></button>
-          <button class="nav-item" data-tab="wd14" type="button" aria-label="WBIO-DI-WD-14" title="WBIO-DI-WD-14"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">WBIO-DI-WD-14</span></button>
-          <button class="nav-item" data-tab="custom" type="button" aria-label="Пустой сценарий" title="Пустой сценарий"><span class="nav-icon" aria-hidden="true">{ }</span><span class="nav-label">Пустой сценарий</span></button>
-          <div class="nav-separator"></div>
-          <button class="nav-item" data-tab="nativeLogic" type="button" aria-label="Штатная логика" title="Штатная логика"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Штатная логика</span></button>
-          <button class="nav-item" data-tab="monitor" type="button" aria-label="Монитор входов" title="Монитор входов"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Монитор входов</span></button>
+        <nav class="sidebar-nav" aria-label="Разделы автоматизации">
+          <details class="nav-group" open>
+            <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">⌘</span><span>Правила</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="nav-group-items">
+              <button class="nav-item active" data-tab="relay" type="button" aria-label="Вход → выход" title="Вход → выход"><span class="nav-icon" aria-hidden="true">↔</span><span class="nav-label">Вход → выход</span></button>
+              <button class="nav-item" data-tab="dimmer" type="button" aria-label="Диммер" title="Диммер"><span class="nav-icon" aria-hidden="true">◐</span><span class="nav-label">Диммер</span></button>
+              <button class="nav-item" data-tab="dali3" type="button" aria-label="WB-DALI3" title="WB-DALI3"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">WB-DALI3</span></button>
+              <button class="nav-item" data-tab="motion" type="button" aria-label="Датчик движения" title="Датчик движения"><span class="nav-icon" aria-hidden="true">⌁</span><span class="nav-label">Датчик движения</span></button>
+              <button class="nav-item" data-tab="master" type="button" aria-label="Мастера" title="Мастера"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Мастера</span></button>
+              <button class="nav-item" data-tab="wd14" type="button" aria-label="Счётчики дискретных входов" title="Счётчики дискретных входов"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Дискретные входы</span></button>
+              <button class="nav-item" data-tab="custom" type="button" aria-label="Пустой сценарий" title="Пустой сценарий"><span class="nav-icon" aria-hidden="true">{ }</span><span class="nav-label">Пустой сценарий</span></button>
+            </div>
+          </details>
+          <details class="nav-group" open>
+            <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">◇</span><span>Интеграции</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="nav-group-items">
+              <button class="nav-item" data-tab="spruthub" type="button" aria-label="Sprut.hub" title="Sprut.hub"><span class="nav-icon" aria-hidden="true">⌂</span><span class="nav-label">Sprut.hub</span></button>
+            </div>
+          </details>
+          <details class="nav-group" open>
+            <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">⚙</span><span>Контроллер</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="nav-group-items">
+              <button class="nav-item" data-tab="nativeLogic" type="button" aria-label="Штатная логика" title="Штатная логика"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Штатная логика</span></button>
+            </div>
+          </details>
+          <details class="nav-group" open>
+            <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">◉</span><span>Диагностика</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="nav-group-items">
+              <button class="nav-item" data-tab="monitor" type="button" aria-label="Монитор входов" title="Монитор входов"><span class="nav-icon" aria-hidden="true">◉</span><span class="nav-label">Монитор входов</span></button>
+            </div>
+          </details>
         </nav>
         <div class="sidebar-theme-slot">
           <button id="themeToggle" class="theme-toggle" type="button" aria-label="Включить тёмную тему" title="Включить тёмную тему">
@@ -50,7 +69,7 @@
         </div>
         <div class="sidebar-bottom">
           <div class="sidebar-meta">
-            <strong>btn2wb-rules</strong>
+            <strong>Автоматизация WB</strong>
             <span id="appVersion">Загрузка версии…</span>
             <p>Правило сохраняется в <code>/etc/wb-rules/</code></p>
           </div>
@@ -61,7 +80,7 @@
         <section id="builderPanel" class="builder-panel">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">КОНСТРУКТОР</p>
+              <p class="eyebrow">АВТОМАТИЗАЦИЯ</p>
               <h1 id="pageTitle">Вход → выход</h1>
               <p id="pageDescription" class="page-description"></p>
             </div>
@@ -134,6 +153,41 @@
             <div class="native-plan-actions">
               <button id="nativeCancelButton" class="button button-secondary" type="button">Отменить план</button>
               <button id="nativeApplyButton" class="button button-primary" type="button" disabled>Записать в контроллер</button>
+            </div>
+          </section>
+        </section>
+
+        <section id="sprutPanel" class="sprut-panel" hidden>
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">ИНТЕГРАЦИИ</p>
+              <h1>Sprut.hub</h1>
+              <p class="page-description">Выберите аксессуары, которые нужно создать в Wiren Board, и задайте их имена.</p>
+            </div>
+            <div id="sprutConnectionBadge" class="heading-pill"><span class="live-dot"></span>spruthub2wb</div>
+          </div>
+          <section class="panel native-card sprut-card">
+            <div class="native-card-heading">
+              <div><h2>Подключение и устройства</h2><p>Настройки сохраняются в <code>/etc/spruthub2wb.conf</code> и применяются службой интеграции.</p></div>
+            </div>
+            <div id="sprutStatus" class="native-status" role="status" aria-live="polite">Загрузка настроек Sprut.hub…</div>
+            <div id="sprutUnavailable" class="empty-list" hidden></div>
+            <div id="sprutSettings" hidden>
+              <div class="field-grid">
+                <label class="field span-6"><span>Базовый MQTT-топик Sprut.hub</span><input id="sprutBaseTopic" type="text" placeholder="Пусто — определить автоматически"></label>
+                <label class="sprut-auto-discover"><input id="sprutAutoDiscover" type="checkbox"><span>Автоматически добавлять новые устройства</span></label>
+              </div>
+              <section class="list-section">
+                <div class="list-heading sprut-list-heading">
+                  <div><h3>Аксессуары</h3><p id="sprutDeviceCount">Отметьте устройства, которые нужно передавать в Wiren Board.</p></div>
+                  <input id="sprutDeviceSearch" class="row-input sprut-search" type="search" placeholder="Найти устройство" aria-label="Найти устройство">
+                </div>
+                <div id="sprutDeviceList" class="sprut-device-list"></div>
+              </section>
+            </div>
+            <div class="sprut-actions">
+              <button id="sprutRefreshButton" class="button button-secondary" type="button">Обновить список</button>
+              <button id="sprutSaveButton" class="button button-primary" type="button" disabled>Сохранить настройки</button>
             </div>
           </section>
         </section>

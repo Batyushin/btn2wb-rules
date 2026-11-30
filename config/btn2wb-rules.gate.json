@@ -4,8 +4,8 @@
   "role": "admin",
   "menu": {
     "title": {
-      "ru": "Конструктор правил",
-      "en": "Rule builder"
+      "ru": "Автоматизация WB",
+      "en": "WB Automation"
     }
   }
 }
