@@ -1,17 +1,17 @@
 Package: btn2wb-rules
-Version: 2.0.22
+Version: 2.1.0
 Architecture: all
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Depends: nodejs, mosquitto, wb-rules, wb-mqtt-serial
-Filename: pool/main/btn2wb-rules_2.0.22_all.deb
-Size: 1117020
-MD5sum: 8d02a8bab7886ccb5d2c70ef8dab4fcc
-SHA1: d2612604726d586975d67156c5fc4a1db4c2b916
-SHA256: 43222c67563a2d7b7cd98ccac7c36ebc6fb32533a8673cd471c0bece8e1b160f
+Filename: pool/main/btn2wb-rules_2.1.0_all.deb
+Size: 1116726
+MD5sum: 645affef52485c7259832d80914e6f03
+SHA1: f0750c0d7faf4b01f0063c5576176ba4ea2834f6
+SHA256: 648f161d5dde58c537d588e2c78b369ef1615df9748ba6a09cb19b186e51678e
 Section: misc
 Priority: optional
 Description: Visual constructor of native wb-rules scripts for Wiren Board
  Generates standalone /etc/wb-rules/*.js files for relays, wb-led/DALI dimmers,
  global/local master switches, and WD-14 virtual press counters. Includes a
- guarded local mapping-matrix setup page for WB-MR6C relay modules.
+ working confirmation-guarded mapping-matrix setup page for WB-MR6C relay modules.
 
