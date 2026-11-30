@@ -49,8 +49,7 @@ systemctl daemon-reload
 systemctl enable btn2wb-rules.service
 systemctl restart btn2wb-rules.service
 systemctl restart wb-mqtt-confed.service || true
-systemctl restart wb-mqtt-homeui.service || true
-systemctl reload nginx.service || true
+wb-homeui-gates apply >/dev/null 2>&1 || true
 exit 0
 EOF
 chmod 755 "${BUILD_DIR}/DEBIAN/postinst"
@@ -71,8 +70,7 @@ cat <<'EOF' > "${BUILD_DIR}/DEBIAN/postrm"
 set -e
 systemctl daemon-reload
 systemctl restart wb-mqtt-confed.service || true
-systemctl restart wb-mqtt-homeui.service || true
-systemctl reload nginx.service || true
+wb-homeui-gates apply >/dev/null 2>&1 || true
 if [ "$1" = "purge" ]; then
   rm -f /etc/btn2wb-rules.conf
 fi
