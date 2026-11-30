@@ -16,10 +16,11 @@ let lastSchemaHash = '';
 
 const activeInputs = new Set();
 const pressHistory = [];
-const discoveredInputs = new Set();
-const discoveredOutputs = new Map(); // topic -> { topic, kind, comment }
-const discoveredDimmers = new Set();
-const deviceTitles = new Map();
+const discoveredInputs = new Map();  // topic -> { topic, label }
+const discoveredOutputs = new Map(); // topic -> { topic, kind, comment, label }
+const discoveredDimmers = new Map(); // topic -> { topic, label }
+const deviceTitles = new Map();      // deviceId -> title
+const controlTitles = new Map();     // "device/control" -> title
 
 const client = mqtt.connect(MQTT_URL, {
   clientId: 'btn2wb_rules_' + Math.random().toString(16).slice(2, 8),
@@ -63,52 +64,111 @@ function saveConfig(cfg) {
   }
 }
 
-// Синхронизация списков автодополнения (examples -> HTML5 datalist) в JSON-схеме
-function scheduleSchemaSync() {
-  clearTimeout(schemaSyncTimer);
-  schemaSyncTimer = setTimeout(syncSchemaDatalists, 2500);
+function buildItemLabel(device, control) {
+  const fullTopic = `${device}/${control}`;
+  const devTitle = deviceTitles.get(device) || device;
+  const ctrlTitle = controlTitles.get(fullTopic) || control;
+  return `${devTitle} — ${ctrlTitle} [${fullTopic}]`;
 }
 
-function syncSchemaDatalists() {
+function refreshAllLabels() {
+  for (const [topic, item] of discoveredInputs.entries()) {
+    const [dev, ctrl] = topic.split('/');
+    item.label = buildItemLabel(dev, ctrl);
+  }
+  for (const [topic, item] of discoveredOutputs.entries()) {
+    const [dev, ctrl] = topic.split('/');
+    const devTitle = deviceTitles.get(dev) || dev;
+    const ctrlTitle = controlTitles.get(topic) || ctrl;
+    item.comment = `${devTitle} — ${ctrlTitle}`;
+    item.label = buildItemLabel(dev, ctrl);
+  }
+  for (const [topic, item] of discoveredDimmers.entries()) {
+    const [dev, ctrl] = topic.split('/');
+    item.label = buildItemLabel(dev, ctrl);
+  }
+}
+
+function scheduleSchemaSync() {
+  clearTimeout(schemaSyncTimer);
+  schemaSyncTimer = setTimeout(syncSchemaDropdowns, 2500);
+}
+
+function syncSchemaDropdowns() {
   try {
     if (!fs.existsSync(SCHEMA_PATH)) return;
 
-    const inList = Array.from(discoveredInputs).sort();
-    const wdList = inList.filter(t => t.startsWith('wb-gpio/EXT'));
-    const outList = Array.from(discoveredOutputs.keys()).sort();
-    const dimList = Array.from(discoveredDimmers).sort();
+    refreshAllLabels();
 
-    const hash = JSON.stringify({ inList, outList, dimList });
+    const inputsArr = Array.from(discoveredInputs.values()).sort((a, b) => a.label.localeCompare(b.label, 'ru'));
+    const wd14InputsArr = inputsArr.filter(i => i.topic.startsWith('wb-gpio/EXT'));
+    const outputsArr = Array.from(discoveredOutputs.values()).sort((a, b) => a.label.localeCompare(b.label, 'ru'));
+    const dimmersArr = Array.from(discoveredDimmers.values()).sort((a, b) => a.label.localeCompare(b.label, 'ru'));
+
+    const hash = JSON.stringify({
+      i: inputsArr.map(x => x.topic + x.label),
+      o: outputsArr.map(x => x.topic + x.label),
+      d: dimmersArr.map(x => x.topic + x.label)
+    });
+
     if (hash === lastSchemaHash) return;
     lastSchemaHash = hash;
 
     const schema = JSON.parse(fs.readFileSync(SCHEMA_PATH, 'utf8'));
 
+    const inEnums = [''].concat(inputsArr.map(x => x.topic));
+    const inTitles = ['— Выберите вход из списка —'].concat(inputsArr.map(x => x.label));
+
+    const wdEnums = [''].concat(wd14InputsArr.map(x => x.topic));
+    const wdTitles = ['— Выберите вход WD-14 —'].concat(wd14InputsArr.map(x => x.label));
+
+    const outEnums = [''].concat(outputsArr.map(x => x.topic));
+    const outTitles = ['— Выберите выход —'].concat(outputsArr.map(x => x.label));
+
+    const dimEnums = [''].concat(dimmersArr.map(x => x.topic));
+    const dimTitles = ['— Выберите канал диммера —'].concat(dimmersArr.map(x => x.label));
+
     if (schema.properties?.relay?.properties) {
-      schema.properties.relay.properties.input_topic.examples = inList;
-      const tProp = schema.properties.relay.properties.targets?.items?.properties?.topic;
-      if (tProp) tProp.examples = outList;
+      schema.properties.relay.properties.input_select.enum = inEnums;
+      schema.properties.relay.properties.input_select.options.enum_titles = inTitles;
+      const tProps = schema.properties.relay.properties.targets?.items?.properties?.topic_select;
+      if (tProps) {
+        tProps.enum = outEnums;
+        tProps.options.enum_titles = outTitles;
+      }
     }
 
     if (schema.properties?.dimmer?.properties) {
-      schema.properties.dimmer.properties.input_base_topic.examples = inList;
-      const dProp = schema.properties.dimmer.properties.targets?.items?.properties?.topic;
-      if (dProp) dProp.examples = dimList;
+      schema.properties.dimmer.properties.input_select.enum = inEnums;
+      schema.properties.dimmer.properties.input_select.options.enum_titles = inTitles;
+      const dProps = schema.properties.dimmer.properties.targets?.items?.properties?.topic_select;
+      if (dProps) {
+        dProps.enum = dimEnums;
+        dProps.options.enum_titles = dimTitles;
+      }
     }
 
     if (schema.properties?.master?.properties) {
-      const gmTrig = schema.properties.master.properties.global_master?.properties?.trigger_topic;
-      if (gmTrig) gmTrig.examples = inList;
-      const lmTrig = schema.properties.master.properties.local_masters?.items?.properties?.trigger_topic;
-      if (lmTrig) lmTrig.examples = inList;
+      const gmTrig = schema.properties.master.properties.global_master?.properties?.trigger_select;
+      if (gmTrig) {
+        gmTrig.enum = inEnums;
+        gmTrig.options.enum_titles = inTitles;
+      }
+      const lmTrig = schema.properties.master.properties.local_masters?.items?.properties?.trigger_select;
+      if (lmTrig) {
+        lmTrig.enum = inEnums;
+        lmTrig.options.enum_titles = inTitles;
+      }
     }
 
-    if (schema.properties?.wd14?.properties?.inputs?.items?.properties?.topic) {
-      schema.properties.wd14.properties.inputs.items.properties.topic.examples = wdList;
+    if (schema.properties?.wd14?.properties?.inputs?.items?.properties?.topic_select) {
+      const wProps = schema.properties.wd14.properties.inputs.items.properties.topic_select;
+      wProps.enum = wdEnums;
+      wProps.options.enum_titles = wdTitles;
     }
 
     fs.writeFileSync(SCHEMA_PATH, JSON.stringify(schema, null, 2), 'utf8');
-    console.log(`[SCHEMA] Обновлено автодополнение: входов=${inList.length}, выходов=${outList.length}`);
+    console.log(`[SCHEMA] Обновлены списки: входов=${inputsArr.length}, выходов=${outputsArr.length}`);
     exec('systemctl reload-or-restart wb-mqtt-confed.service', () => {});
   } catch (e) {
     console.error('[SCHEMA] Ошибка обновления схемы:', e.message);
@@ -184,51 +244,49 @@ function collectDevicesFromTopic(device, control) {
   if (device.startsWith('btn2wb_') || device.startsWith('sh_')) return;
   const fullTopic = `${device}/${control}`;
   const devTitle = deviceTitles.get(device) || device;
+  const ctrlTitle = controlTitles.get(fullTopic) || control;
+  const label = `${devTitle} — ${ctrlTitle} [${fullTopic}]`;
   let changed = false;
 
-  // Входы (физические и виртуальные wd14_*)
   if (
     (device === 'wb-gpio' && /^EXT\d+_IN\d+$/.test(control)) ||
     (/^Input \d+$/.test(control)) ||
     (device.startsWith('wd14_') && control === 'Input')
   ) {
-    if (!discoveredInputs.has(fullTopic)) {
-      discoveredInputs.add(fullTopic);
+    if (!discoveredInputs.has(fullTopic) || discoveredInputs.get(fullTopic).label !== label) {
+      discoveredInputs.set(fullTopic, { topic: fullTopic, label });
       changed = true;
     }
   }
 
-  // Релейные выходы
   if (/^wb-mr|^wb-mrm|^wb-mdm/.test(device) && /^K\d+$/.test(control)) {
-    const comment = `${devTitle} — ${control}`;
-    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).comment !== comment) {
-      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'switch', comment });
+    const comment = `${devTitle} — ${ctrlTitle}`;
+    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).label !== label) {
+      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'switch', comment, label });
       changed = true;
     }
   }
 
-  // Каналы wb-led
   if (/^wb-led/.test(device) && /^Channel \d+$/.test(control)) {
-    const comment = `${devTitle} — ${control}`;
-    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).comment !== comment) {
-      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'switch', comment });
+    const comment = `${devTitle} — ${ctrlTitle}`;
+    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).label !== label) {
+      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'switch', comment, label });
       changed = true;
     }
-    if (!discoveredDimmers.has(fullTopic)) {
-      discoveredDimmers.add(fullTopic);
+    if (!discoveredDimmers.has(fullTopic) || discoveredDimmers.get(fullTopic).label !== label) {
+      discoveredDimmers.set(fullTopic, { topic: fullTopic, label });
       changed = true;
     }
   }
 
-  // DALI группы и балласты
   if (/^dali_/.test(device) && /Brightness$/.test(control)) {
-    const comment = `${devTitle} — ${control}`;
-    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).comment !== comment) {
-      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'dimmer_0', comment });
+    const comment = `${devTitle} — ${ctrlTitle}`;
+    if (!discoveredOutputs.has(fullTopic) || discoveredOutputs.get(fullTopic).label !== label) {
+      discoveredOutputs.set(fullTopic, { topic: fullTopic, kind: 'dimmer_0', comment, label });
       changed = true;
     }
-    if (!discoveredDimmers.has(fullTopic)) {
-      discoveredDimmers.add(fullTopic);
+    if (!discoveredDimmers.has(fullTopic) || discoveredDimmers.get(fullTopic).label !== label) {
+      discoveredDimmers.set(fullTopic, { topic: fullTopic, label });
       changed = true;
     }
   }
@@ -236,11 +294,16 @@ function collectDevicesFromTopic(device, control) {
   if (changed) scheduleSchemaSync();
 }
 
-// Генерация JS для вкладки "Вход -> Реле"
+function resolveTopic(manualTopic, selectTopic) {
+  if (manualTopic && manualTopic.trim()) return manualTopic.trim();
+  if (selectTopic && selectTopic.trim()) return selectTopic.trim();
+  return '';
+}
+
 function generateRelayRule(r) {
-  const baseInput = (r.input_topic || '').trim();
+  const baseInput = resolveTopic(r.input_topic, r.input_select);
   const targets = (r.targets || [])
-    .map(t => ({ topic: (t.topic || '').trim(), comment: t.comment }))
+    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select), comment: t.comment }))
     .filter(t => t.topic);
 
   if (!baseInput || targets.length === 0) return null;
@@ -304,11 +367,10 @@ function generateRelayRule(r) {
   return { filename: `${baseName}.js`, code: lines.join('\n') };
 }
 
-// Генерация JS для вкладки "Диммеры (wb-led / DALI)"
 function generateDimmerRule(d) {
-  const baseInput = (d.input_base_topic || '').trim();
+  const baseInput = resolveTopic(d.input_base_topic, d.input_select);
   const targets = (d.targets || [])
-    .map(t => ({ topic: (t.topic || '').trim(), comment: t.comment }))
+    .map(t => ({ topic: resolveTopic(t.topic, t.topic_select), comment: t.comment }))
     .filter(t => t.topic);
 
   if (!baseInput || targets.length === 0) return null;
@@ -414,7 +476,7 @@ function generateMasterRule(masterObj, isGlobal, index) {
     ? 'btn2wb_master_global'
     : `btn2wb_master_${sanitizeName(masterObj.name || ('zone_' + (index + 1)))}`;
 
-  const trigger = (masterObj.trigger_topic || '').trim();
+  const trigger = resolveTopic(masterObj.trigger_topic, masterObj.trigger_select);
   const delayMs = isGlobal ? (Number(masterObj.delay_sec) || 0) * 1000 : 0;
 
   const lines = [];
@@ -453,7 +515,7 @@ function generateMasterRule(masterObj, isGlobal, index) {
 
 function generateWd14CountersRule(wd14) {
   const inputs = (wd14.inputs || [])
-    .map(i => ({ topic: (i.topic || '').trim(), comment: i.comment }))
+    .map(i => ({ topic: resolveTopic(i.topic, i.topic_select), comment: i.comment }))
     .filter(i => i.topic);
 
   if (inputs.length === 0) return null;
@@ -545,6 +607,7 @@ function processConfigActions() {
       if (cfg.relay.save_and_clear) {
         cfg.relay.save_and_clear = false;
         cfg.relay.custom_filename = '';
+        cfg.relay.input_select = '';
         cfg.relay.input_topic = '';
         cfg.relay.targets = [];
       }
@@ -552,6 +615,7 @@ function processConfigActions() {
     } else if (cfg.relay.clear_only) {
       cfg.relay.clear_only = false;
       cfg.relay.custom_filename = '';
+      cfg.relay.input_select = '';
       cfg.relay.input_topic = '';
       cfg.relay.targets = [];
       modified = true;
@@ -565,6 +629,7 @@ function processConfigActions() {
       if (cfg.dimmer.save_and_clear) {
         cfg.dimmer.save_and_clear = false;
         cfg.dimmer.custom_filename = '';
+        cfg.dimmer.input_select = '';
         cfg.dimmer.input_base_topic = '';
         cfg.dimmer.targets = [];
       }
@@ -572,6 +637,7 @@ function processConfigActions() {
     } else if (cfg.dimmer.clear_only) {
       cfg.dimmer.clear_only = false;
       cfg.dimmer.custom_filename = '';
+      cfg.dimmer.input_select = '';
       cfg.dimmer.input_base_topic = '';
       cfg.dimmer.targets = [];
       modified = true;
@@ -665,18 +731,30 @@ client.on('connect', () => {
   console.log('[MQTT] Подключено к локальному брокеру Wiren Board');
   initMonitorVirtualDevice();
   client.subscribe('/devices/+/meta');
+  client.subscribe('/devices/+/controls/+/meta');
   client.subscribe('/devices/+/controls/+');
 });
 
 client.on('message', (topic, payloadBuffer) => {
   const payload = payloadBuffer.toString();
 
-  const metaMatch = topic.match(/^\/devices\/([^/]+)\/meta$/);
-  if (metaMatch) {
+  const devMetaMatch = topic.match(/^\/devices\/([^/]+)\/meta$/);
+  if (devMetaMatch) {
     try {
       const meta = JSON.parse(payload);
-      const title = (meta.title && (meta.title.ru || meta.title.en)) || metaMatch[1];
-      deviceTitles.set(metaMatch[1], title);
+      const title = (meta.title && (meta.title.ru || meta.title.en)) || devMetaMatch[1];
+      deviceTitles.set(devMetaMatch[1], title);
+      scheduleSchemaSync();
+    } catch (e) {}
+    return;
+  }
+
+  const ctrlMetaMatch = topic.match(/^\/devices\/([^/]+)\/controls\/([^/]+)\/meta$/);
+  if (ctrlMetaMatch) {
+    try {
+      const meta = JSON.parse(payload);
+      const title = (meta.title && (meta.title.ru || meta.title.en)) || ctrlMetaMatch[2];
+      controlTitles.set(`${ctrlMetaMatch[1]}/${ctrlMetaMatch[2]}`, title);
       scheduleSchemaSync();
     } catch (e) {}
     return;
@@ -716,4 +794,4 @@ if (fs.existsSync(CONFIG_PATH)) {
   });
 }
 
-console.log('[SERVICE] Сервис btn2wb-rules v1.0.3 запущен');
+console.log('[SERVICE] Сервис btn2wb-rules v1.0.4 запущен');
