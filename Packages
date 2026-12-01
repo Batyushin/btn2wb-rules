@@ -4,10 +4,10 @@ Architecture: all
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Depends: nodejs, mosquitto, curl, tar, wb-rules, wb-mqtt-homeui (>= 2.241.0), wb-mqtt-serial
 Filename: pool/main/btn2wb-rules_2.3.0_all.deb
-Size: 1146260
-MD5sum: fcc0649acc17f7f686e4ca541da08984
-SHA1: 32cd406940f6e4c380b9f6bba311ed7c60b46ea3
-SHA256: 4a7caeae72f19721896017d94a1f12d8ebf31a02fc671b9ea467019172795bc8
+Size: 1148044
+MD5sum: 8a2c0ef0134cdec0e92a8e457d1460d8
+SHA1: 3b3b49cc4d43373b9b5a5803f540472c80008bfa
+SHA256: 73125b637a353789061b57d1c261444d6ceaecbf838f5e9983fc55ee76b532cb
 Section: misc
 Priority: optional
 Description: Wiren Board automation UI for rules, modules and integrations
