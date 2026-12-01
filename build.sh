@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="2.2.0"
+PKG_VER="2.3.0"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
@@ -29,11 +29,11 @@ Version: ${PKG_VER}
 Section: misc
 Priority: optional
 Architecture: all
-Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui (>= 2.241.0), wb-mqtt-serial
+Depends: nodejs, mosquitto, curl, tar, wb-rules, wb-mqtt-homeui (>= 2.241.0), wb-mqtt-serial
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
 Description: Wiren Board automation UI for rules, modules and integrations
  Generates native /etc/wb-rules/*.js files and provides module configuration,
- input diagnostics and a Sprut.hub integration settings page.
+ input diagnostics, a Sprut.hub integration settings page and scheduled backups.
 EOF
 
 cat <<EOF > "${BUILD_DIR}/DEBIAN/conffiles"
@@ -108,6 +108,7 @@ if [ "$1" = "purge" ]; then
   rm -f /etc/btn2wb-native-logic.conf
   rm -f /var/lib/btn2wb-rules/native-logic-ui.json
   rm -f /var/lib/btn2wb-rules/native-logic-pending.json
+  rm -f /var/lib/btn2wb-rules/telegram-backups.json
   rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-rules.schema.json
   rm -f /usr/share/wb-mqtt-confed/schemas/btn2wb-native-logic.schema.json
 fi

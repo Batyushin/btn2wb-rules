@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const http = require('http');
 const mqtt = require('mqtt');
+const backupManager = require('./backup-manager');
 
 const CONFIG_PATH = '/etc/btn2wb-rules.conf';
 const SPRUTHUB_CONFIG_PATH = '/etc/spruthub2wb.conf';
@@ -1746,6 +1747,27 @@ function updateSpruthubConfigFromUi(body) {
   return result;
 }
 
+function findLegacyBackupRuleFiles() {
+  if (!fs.existsSync(RULES_DIR)) return [];
+  const legacyRuleNames = [
+    'backup_telegram_node_red_manual', 'backup_telegram_node_red_schedule',
+    'backup_telegram_wirenboard_manual', 'backup_telegram_wirenboard_schedule',
+    'backup_telegram_spruthub_manual', 'backup_telegram_spruthub_schedule'
+  ];
+  return fs.readdirSync(RULES_DIR)
+    .filter(filename => filename.endsWith('.js'))
+    .filter(filename => {
+      try {
+        const fullPath = path.join(RULES_DIR, filename);
+        if (fs.statSync(fullPath).size > 1024 * 1024) return false;
+        const code = fs.readFileSync(fullPath, 'utf8');
+        return legacyRuleNames.some(ruleName => code.includes(ruleName));
+      } catch (_) {
+        return false;
+      }
+    });
+}
+
 async function handleUiRequest(req, res) {
   const url = new URL(req.url, `http://${UI_HOST}:${UI_PORT}`);
   if (url.pathname.startsWith('/api/')) {
@@ -1787,6 +1809,44 @@ async function handleUiRequest(req, res) {
       const result = updateSpruthubConfigFromUi(body);
       if (result.error) return sendJson(res, result.status || 500, { error: result.error });
       return sendJson(res, 200, result);
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/backups') {
+      return sendJson(res, 200, {
+        config: backupManager.getPublicConfig(),
+        legacy_rule_files: findLegacyBackupRuleFiles()
+      });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/backups/status') {
+      return sendJson(res, 200, backupManager.getStatuses());
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/backups/config') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (error) {
+        return sendJson(res, 400, { error: error.message });
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return sendJson(res, 400, { error: 'Некорректные настройки резервного копирования.' });
+      }
+      const result = backupManager.saveConfigFromUi(body);
+      if (result.error) return sendJson(res, result.status || 400, { error: result.error });
+      return sendJson(res, 200, result);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/backups/run') {
+      let body;
+      try {
+        body = await readJsonBody(req);
+      } catch (error) {
+        return sendJson(res, 400, { error: error.message });
+      }
+      const result = backupManager.startBackup(body && body.id);
+      if (result.error) return sendJson(res, result.status || 400, { error: result.error });
+      return sendJson(res, 202, result);
     }
 
     if (req.method === 'GET' && url.pathname === '/api/native-logic') {

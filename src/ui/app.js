@@ -1,5 +1,5 @@
 const API = '/api';
-const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], nativeLogic: null, nativePlanReady: false, nativeBusy: false, spruthub: null, spruthubBusy: false, spruthubDirty: false, tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
+const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], nativeLogic: null, nativePlanReady: false, nativeBusy: false, spruthub: null, spruthubBusy: false, spruthubDirty: false, backups: null, backupLegacyRuleFiles: [], backupDirty: false, backupBusy: false, backupPollTimer: null, tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
 
 const defaults = {
   relay: { custom_filename: '', input_topic: '', event_type: 'single_counter', action: 'toggle', pulse_ms: 500, delay_ms: 0, targets: [] },
@@ -26,6 +26,7 @@ const builderPanel = document.getElementById('builderPanel');
 const monitorPanel = document.getElementById('monitorPanel');
 const nativeLogicPanel = document.getElementById('nativeLogicPanel');
 const sprutPanel = document.getElementById('sprutPanel');
+const backupPanel = document.getElementById('backupPanel');
 const previewPanel = document.getElementById('previewPanel');
 const actionBar = document.getElementById('actionBar');
 const generatedCode = document.getElementById('generatedCode');
@@ -434,10 +435,139 @@ function renderSpruthub() {
   document.getElementById('sprutRefreshButton').disabled = state.spruthubBusy;
 }
 
+const backupTitles = { node_red: 'Node-RED', wirenboard: 'Настройки Wiren Board', spruthub: 'Sprut.hub' };
+
+function renderBackupStatuses(status = {}) {
+  const jobs = status.jobs || {};
+  document.querySelectorAll('.backup-service-card').forEach(card => {
+    const job = jobs[card.dataset.backupId] || { state: 'idle', message: 'Ещё не запускалось.' };
+    const label = card.querySelector('[data-backup-status]');
+    label.textContent = job.message || 'Ещё не запускалось.';
+    label.dataset.state = job.state || 'idle';
+  });
+  const hasCredentials = Boolean(state.backups && state.backups.token_set && state.backups.chat_id);
+  document.querySelectorAll('[data-backup-run]').forEach(button => {
+    button.disabled = !hasCredentials || Boolean(status.running_id) || state.backupBusy;
+  });
+}
+
+function renderBackupConfig(body) {
+  const config = body.config || {};
+  state.backups = config;
+  document.getElementById('backupChatId').value = config.chat_id || '';
+  document.getElementById('backupThreadId').value = config.thread_id || '0';
+  document.getElementById('backupBotToken').value = '';
+  document.getElementById('backupClearToken').checked = false;
+  document.getElementById('backupBotToken').disabled = false;
+  document.getElementById('backupClearToken').disabled = !config.token_set;
+  document.getElementById('backupTokenState').textContent = config.token_set
+    ? 'Токен сохранён на контроллере. Оставьте поле пустым, чтобы не менять его.'
+    : 'Токен ещё не сохранён.';
+  document.querySelectorAll('.backup-service-card').forEach(card => {
+    const item = (config.backups || {})[card.dataset.backupId] || {};
+    card.querySelector('[data-backup-enabled]').checked = item.enabled === true;
+    card.querySelector('[data-backup-day]').value = String(item.day == null ? 1 : item.day);
+    card.querySelector('[data-backup-time]').value = item.time || '04:00';
+  });
+  const warning = document.getElementById('backupLegacyWarning');
+  const legacyFiles = Array.isArray(body.legacy_rule_files) ? body.legacy_rule_files : [];
+  state.backupLegacyRuleFiles = legacyFiles;
+  warning.hidden = !legacyFiles.length;
+  warning.innerHTML = legacyFiles.length
+    ? `<strong>Найдены прежние правила резервного копирования.</strong> Перед включением расписания отключите их, иначе архивы могут отправляться дважды.<ul>${legacyFiles.map(filename => `<li><code>${escapeHtml(filename)}</code></li>`).join('')}</ul>`
+    : '';
+  state.backupDirty = false;
+  document.getElementById('backupConfigStatus').textContent = 'Настройки загружены. Расписания выполняются по локальному времени контроллера.';
+  document.getElementById('backupSaveButton').disabled = false;
+  renderBackupStatuses({ jobs: state.backups.jobs || {} });
+}
+
+async function refreshBackups() {
+  try {
+    const { body } = await api('/backups');
+    renderBackupConfig(body);
+    await refreshBackupStatuses();
+  } catch (error) {
+    document.getElementById('backupConfigStatus').textContent = `Не удалось загрузить настройки: ${error.message}`;
+  }
+}
+
+async function refreshBackupStatuses() {
+  try {
+    const { body } = await api('/backups/status');
+    renderBackupStatuses(body);
+  } catch (_) {}
+}
+
+function markBackupDirty() {
+  if (!state.backups) return;
+  state.backupDirty = true;
+  document.getElementById('backupConfigStatus').textContent = 'Есть несохранённые изменения.';
+  document.getElementById('backupSaveButton').disabled = state.backupBusy;
+  const tokenSet = Boolean(state.backups.token_set);
+  document.getElementById('backupBotToken').disabled = document.getElementById('backupClearToken').checked && tokenSet;
+}
+
+function readBackupConfigForm() {
+  const backups = {};
+  document.querySelectorAll('.backup-service-card').forEach(card => {
+    backups[card.dataset.backupId] = {
+      enabled: card.querySelector('[data-backup-enabled]').checked,
+      day: Number(card.querySelector('[data-backup-day]').value),
+      time: card.querySelector('[data-backup-time]').value
+    };
+  });
+  return {
+    token: document.getElementById('backupBotToken').value.trim(),
+    clear_token: document.getElementById('backupClearToken').checked,
+    chat_id: document.getElementById('backupChatId').value.trim(),
+    thread_id: document.getElementById('backupThreadId').value.trim() || '0',
+    backups
+  };
+}
+
+async function saveBackupConfig() {
+  const saveButton = document.getElementById('backupSaveButton');
+  state.backupBusy = true;
+  saveButton.disabled = true;
+  document.getElementById('backupConfigStatus').textContent = 'Сохраняю настройки…';
+  try {
+    const { body } = await api('/backups/config', { method: 'POST', body: JSON.stringify(readBackupConfigForm()) });
+    state.backups = body.config;
+    state.backupDirty = false;
+    document.getElementById('backupBotToken').value = '';
+    document.getElementById('backupClearToken').checked = false;
+    renderBackupConfig({ config: body.config, legacy_rule_files: state.backupLegacyRuleFiles });
+    document.getElementById('backupConfigStatus').textContent = body.status || 'Настройки сохранены.';
+    await refreshBackupStatuses();
+    showToast(body.status || 'Настройки резервного копирования сохранены');
+  } catch (error) {
+    document.getElementById('backupConfigStatus').textContent = error.message;
+    showToast(error.message, true);
+  } finally {
+    state.backupBusy = false;
+    saveButton.disabled = false;
+    renderBackupStatuses();
+  }
+}
+
+async function runBackupNow(id) {
+  if (state.backupBusy) return;
+  try {
+    const { body } = await api('/backups/run', { method: 'POST', body: JSON.stringify({ id }) });
+    showToast(body.status || `Запущено: ${backupTitles[id] || id}`);
+    await refreshBackupStatuses();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
 form.addEventListener('submit', event => event.preventDefault());
 
 function selectTab(tab) {
   clearTimeout(state.previewTimer);
+  clearInterval(state.backupPollTimer);
+  state.backupPollTimer = null;
   state.previewRequest += 1;
   state.tab = tab;
   document.querySelectorAll('.nav-item').forEach(button => button.classList.toggle('active', button.dataset.tab === tab));
@@ -450,6 +580,7 @@ function selectTab(tab) {
   monitorPanel.hidden = true;
   nativeLogicPanel.hidden = true;
   sprutPanel.hidden = true;
+  backupPanel.hidden = true;
   previewPanel.hidden = true;
   actionBar.hidden = true;
   if (tab === 'nativeLogic') {
@@ -460,6 +591,12 @@ function selectTab(tab) {
   if (tab === 'spruthub') {
     sprutPanel.hidden = false;
     refreshSpruthub();
+    return;
+  }
+  if (tab === 'backups') {
+    backupPanel.hidden = false;
+    refreshBackups();
+    state.backupPollTimer = setInterval(refreshBackupStatuses, 3000);
     return;
   }
   if (tab === 'monitor') {
@@ -791,6 +928,20 @@ document.getElementById('sprutSettings').addEventListener('input', event => {
   if (event.target.id !== 'sprutDeviceSearch') markSpruthubDirty();
 });
 document.getElementById('sprutSettings').addEventListener('change', markSpruthubDirty);
+document.getElementById('backupSaveButton').addEventListener('click', () => saveBackupConfig());
+document.getElementById('backupPanel').addEventListener('input', markBackupDirty);
+document.getElementById('backupPanel').addEventListener('change', event => {
+  if (event.target.id === 'backupClearToken') {
+    document.getElementById('backupBotToken').disabled = event.target.checked && Boolean(state.backups && state.backups.token_set);
+  }
+  markBackupDirty();
+});
+document.getElementById('backupPanel').addEventListener('click', event => {
+  const runButton = event.target.closest('[data-backup-run]');
+  if (!runButton) return;
+  const card = runButton.closest('[data-backup-id]');
+  if (card) runBackupNow(card.dataset.backupId);
+});
 
 form.addEventListener('input', event => {
   if (event.target.tagName !== 'SELECT') handleFieldChange(event.target);

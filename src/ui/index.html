@@ -50,6 +50,12 @@
             </div>
           </details>
           <details class="nav-group" open>
+            <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">▣</span><span>Резервные копии</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
+            <div class="nav-group-items">
+              <button class="nav-item" data-tab="backups" type="button" aria-label="Резервное копирование в Telegram" title="Резервное копирование"><span class="nav-icon" aria-hidden="true">➤</span><span class="nav-label">Telegram</span></button>
+            </div>
+          </details>
+          <details class="nav-group" open>
             <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">⚙</span><span>Контроллер</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
             <div class="nav-group-items">
               <button class="nav-item" data-tab="nativeLogic" type="button" aria-label="Штатная логика" title="Штатная логика"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Штатная логика</span></button>
@@ -189,6 +195,48 @@
               <button id="sprutRefreshButton" class="button button-secondary" type="button">Обновить список</button>
               <button id="sprutSaveButton" class="button button-primary" type="button" disabled>Сохранить настройки</button>
             </div>
+          </section>
+        </section>
+
+        <section id="backupPanel" class="backup-panel" hidden>
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">РЕЗЕРВНЫЕ КОПИИ</p>
+              <h1>Отправка в Telegram</h1>
+              <p class="page-description">Выберите архивы и задайте расписание. Ручная отправка доступна для каждого вида отдельно.</p>
+            </div>
+          </div>
+          <section class="panel backup-card">
+            <div class="backup-section-heading">
+              <div><h2>Подключение Telegram</h2><p>Токен хранится только на контроллере и не показывается после сохранения.</p></div>
+            </div>
+            <div id="backupLegacyWarning" class="backup-warning" hidden></div>
+            <div class="field-grid backup-credentials">
+              <label class="field span-6"><span>Токен бота</span><input id="backupBotToken" type="password" autocomplete="new-password" placeholder="Вставьте токен от BotFather"></label>
+              <label class="field span-3"><span>Chat ID</span><input id="backupChatId" type="text" inputmode="numeric" placeholder="Например, -100…"></label>
+              <label class="field span-3"><span>ID темы (необязательно)</span><input id="backupThreadId" type="text" inputmode="numeric" placeholder="0 — без темы"></label>
+              <div class="backup-token-note"><span id="backupTokenState">Токен ещё не сохранён.</span><label><input id="backupClearToken" type="checkbox"><span>Удалить сохранённый токен</span></label></div>
+            </div>
+          </section>
+          <section class="panel backup-card">
+            <div class="backup-section-heading">
+              <div><h2>Что отправлять и когда</h2><p>Отметьте расписание для нужных архивов. Время берётся из настроек контроллера.</p></div>
+            </div>
+            <div class="backup-services">
+              <article class="backup-service-card" data-backup-id="node_red">
+                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Node-RED</strong><small>Архив /mnt/data/wb-node-red, без node_modules и .npm</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
+                <div class="backup-service-controls"><label class="field"><span>День недели</span><select data-backup-day><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option><option value="0">Воскресенье</option></select></label><label class="field"><span>Время</span><input type="time" data-backup-time></label><button class="button button-secondary" type="button" data-backup-run>Отправить сейчас</button></div>
+              </article>
+              <article class="backup-service-card" data-backup-id="wirenboard">
+                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Настройки Wiren Board</strong><small>Архив каталога /mnt/data/etc</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
+                <div class="backup-service-controls"><label class="field"><span>День недели</span><select data-backup-day><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option><option value="0">Воскресенье</option></select></label><label class="field"><span>Время</span><input type="time" data-backup-time></label><button class="button button-secondary" type="button" data-backup-run>Отправить сейчас</button></div>
+              </article>
+              <article class="backup-service-card" data-backup-id="spruthub">
+                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Sprut.hub</strong><small>Самый свежий архив SprutHub-Auto-*.tar.gz</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
+                <div class="backup-service-controls"><label class="field"><span>День недели</span><select data-backup-day><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option><option value="0">Воскресенье</option></select></label><label class="field"><span>Время</span><input type="time" data-backup-time></label><button class="button button-secondary" type="button" data-backup-run>Отправить сейчас</button></div>
+              </article>
+            </div>
+            <div class="backup-actions"><div id="backupConfigStatus" class="native-status" role="status" aria-live="polite">Загрузка настроек…</div><button id="backupSaveButton" class="button button-primary" type="button" disabled>Сохранить и включить расписания</button></div>
           </section>
         </section>
 

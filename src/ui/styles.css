@@ -423,6 +423,34 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
 .sprut-device-copy strong { overflow-wrap: anywhere; font-size: 14px; }
 .sprut-device-copy span, .sprut-name-field > span { color: var(--muted); font-size: 12px; }
 .sprut-actions { margin-top: 16px; display: flex; justify-content: flex-end; gap: 8px; }
+.backup-panel { min-width: 0; }
+.backup-card { margin-bottom: 16px; padding: 18px; }
+.backup-section-heading { margin-bottom: 16px; }
+.backup-section-heading h2 { margin: 0; font-size: 18px; }
+.backup-section-heading p { margin: 5px 0 0; color: var(--muted); font-size: 13px; }
+.backup-credentials { align-items: end; }
+.backup-token-note { grid-column: span 12; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
+.backup-token-note label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.backup-token-note input, .backup-enable input { width: 17px; height: 17px; flex: 0 0 17px; accent-color: var(--accent); }
+.backup-services { display: flex; flex-direction: column; gap: 10px; }
+.backup-service-card { min-width: 0; padding: 12px 14px; border: 1px solid var(--row-line); border-radius: var(--radius); background: var(--row-surface); }
+.backup-service-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.backup-enable { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.backup-enable > span { display: flex; flex-direction: column; gap: 3px; }
+.backup-enable strong { color: var(--ink); font-size: 14px; }
+.backup-enable small { color: var(--muted); font-size: 12px; }
+.backup-job-status { max-width: 55%; color: var(--muted); font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+.backup-job-status[data-state="running"], .backup-job-status[data-state="queued"] { color: var(--accent-dark); }
+.backup-job-status[data-state="success"] { color: var(--accent-dark); }
+.backup-job-status[data-state="error"] { color: var(--danger); }
+.backup-service-controls { margin: 12px 0 0 27px; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(130px, .7fr) auto; align-items: end; gap: 10px; }
+.backup-service-controls .field { gap: 4px; }
+.backup-service-controls .field > span { color: var(--muted); font-size: 12px; }
+.backup-service-controls select, .backup-service-controls input { min-height: 34px; padding: 5px 9px; }
+.backup-warning { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: var(--radius); color: var(--ink); background: var(--danger-soft); font-size: 13px; }
+.backup-warning ul { margin: 6px 0 0; padding-left: 20px; }
+.backup-actions { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.backup-actions .native-status { margin: 0; }
 .native-card { margin-bottom: 16px; padding: 18px; }
 .native-card-heading { margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .native-card-heading h2 { font-size: 18px; }
@@ -494,6 +522,7 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
   .nav-item.active, .sidebar-collapsed .nav-item.active { width: auto; margin-left: 0; padding-left: 11px; border-radius: 8px; }
   .nav-group-items .nav-item, .nav-group-items .nav-item.active { min-height: 38px; padding: 0 11px; }
   .sprut-device-row { grid-template-columns: minmax(120px, .55fr) minmax(150px, 1fr) minmax(170px, 1.15fr); gap: 10px; }
+  .backup-service-controls { grid-template-columns: minmax(120px, 1fr) minmax(110px, .7fr) auto; margin-left: 27px; gap: 8px; }
   .nav-item.active::after { display: none; }
   .content { padding: 25px 22px 32px; }
   .monitor-grid { grid-template-columns: 1fr; }
@@ -516,6 +545,13 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
   .sprut-search { width: min(220px, 48%); }
   .sprut-actions { justify-content: stretch; }
   .sprut-actions .button { flex: 1; }
+  .backup-service-heading { flex-direction: column; gap: 7px; }
+  .backup-job-status { max-width: none; text-align: left; }
+  .backup-service-controls { grid-template-columns: 1fr 1fr; margin-left: 0; }
+  .backup-service-controls [data-backup-run] { grid-column: span 2; }
+  .backup-actions { align-items: stretch; flex-direction: column; }
+  .backup-actions .button { width: 100%; }
+  .backup-token-note { align-items: flex-start; flex-direction: column; }
   .theme-toggle { width: 36px; min-height: 34px; padding: 0; flex: 0 0 36px; }
   .theme-toggle > span:last-child { display: none; }
   .app-layout { min-height: 0; }
