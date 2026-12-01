@@ -2,7 +2,7 @@
 set -e
 
 PKG_NAME="btn2wb-rules"
-PKG_VER="2.3.0"
+PKG_VER="$(node -p "require('./src/package.json').version")"
 BUILD_DIR="build_deb"
 
 echo "1. Установка зависимостей Node.js..."
