@@ -1,3 +1,4 @@
+
 const API = '/api';
 const state = { config: {}, inputs: [], discreteInputs: [], outputs: [], nativeLogic: null, nativePlanReady: false, nativeBusy: false, spruthub: null, spruthubBusy: false, spruthubDirty: false, backups: null, backupLegacyRuleFiles: [], backupDirty: false, backupBusy: false, backupPollTimer: null, tab: 'relay', previewRequest: 0, previewTimer: null, monitorTimer: null, toastTimer: null };
 
