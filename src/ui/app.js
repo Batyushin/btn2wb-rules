@@ -456,12 +456,16 @@ function renderBackupConfig(body) {
   state.backups = config;
   document.getElementById('backupChatId').value = config.chat_id || '';
   document.getElementById('backupThreadId').value = config.thread_id || '0';
-  document.getElementById('backupBotToken').value = '';
+  const tokenInput = document.getElementById('backupBotToken');
+  tokenInput.dataset.maskedValue = config.token_preview || '';
+  tokenInput.value = config.token_preview || '';
+  tokenInput.type = config.token_set ? 'text' : 'password';
+  tokenInput.placeholder = config.token_set ? 'Нажмите, чтобы ввести новый токен' : 'Вставьте токен от BotFather';
   document.getElementById('backupClearToken').checked = false;
-  document.getElementById('backupBotToken').disabled = false;
+  tokenInput.disabled = false;
   document.getElementById('backupClearToken').disabled = !config.token_set;
   document.getElementById('backupTokenState').textContent = config.token_set
-    ? 'Токен сохранён на контроллере. Оставьте поле пустым, чтобы не менять его.'
+    ? 'Токен сохранён на контроллере. Нажмите на поле, чтобы заменить его; маска при сохранении оставит текущий токен.'
     : 'Токен ещё не сохранён.';
   document.querySelectorAll('.backup-service-card').forEach(card => {
     const item = (config.backups || {})[card.dataset.backupId] || {};
@@ -517,8 +521,11 @@ function readBackupConfigForm() {
       time: card.querySelector('[data-backup-time]').value
     };
   });
+  const tokenInput = document.getElementById('backupBotToken');
+  const enteredToken = tokenInput.value.trim();
+  const tokenIsMask = Boolean(tokenInput.dataset.maskedValue) && enteredToken === tokenInput.dataset.maskedValue;
   return {
-    token: document.getElementById('backupBotToken').value.trim(),
+    token: tokenIsMask ? '' : enteredToken,
     clear_token: document.getElementById('backupClearToken').checked,
     chat_id: document.getElementById('backupChatId').value.trim(),
     thread_id: document.getElementById('backupThreadId').value.trim() || '0',
@@ -930,6 +937,22 @@ document.getElementById('sprutSettings').addEventListener('input', event => {
 document.getElementById('sprutSettings').addEventListener('change', markSpruthubDirty);
 document.getElementById('backupSaveButton').addEventListener('click', () => saveBackupConfig());
 document.getElementById('backupPanel').addEventListener('input', markBackupDirty);
+document.getElementById('backupBotToken').addEventListener('focus', event => {
+  const input = event.currentTarget;
+  if (input.dataset.maskedValue && input.value === input.dataset.maskedValue) {
+    input.type = 'password';
+    input.value = '';
+    input.placeholder = 'Введите новый токен для замены';
+  }
+});
+document.getElementById('backupBotToken').addEventListener('blur', event => {
+  const input = event.currentTarget;
+  if (!input.value.trim() && state.backups && state.backups.token_set && !document.getElementById('backupClearToken').checked) {
+    input.value = input.dataset.maskedValue || '';
+    input.type = 'text';
+    input.placeholder = 'Нажмите, чтобы ввести новый токен';
+  }
+});
 document.getElementById('backupPanel').addEventListener('change', event => {
   if (event.target.id === 'backupClearToken') {
     document.getElementById('backupBotToken').disabled = event.target.checked && Boolean(state.backups && state.backups.token_set);

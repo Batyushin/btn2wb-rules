@@ -10,6 +10,22 @@ const PRIVATE_DIR = path.dirname(CONFIG_PATH);
 const ARCHIVE_DIR = '/mnt/data/wb-backups';
 const MAX_TELEGRAM_FILE_SIZE = 50 * 1024 * 1024;
 const BACKUP_IDS = ['node_red', 'wirenboard', 'spruthub'];
+const BACKUP_LABELS = {
+  node_red: 'Node-RED',
+  wirenboard: 'Настройки Wiren Board',
+  spruthub: 'Sprut.hub'
+};
+const SYSTEM_INFO_FIELDS = [
+  { control: 'Short SN', label: '🔢 Серийный номер' },
+  { control: 'Batch No', label: '🏷 Партия' },
+  { control: 'Manufacturing Date', label: '📅 Дата производства' },
+  { control: 'HW Revision', label: '🧩 Версия оборудования' },
+  { control: 'Temperature Grade', label: '🌡 Температурный диапазон' },
+  { control: 'DTS Version', label: '⚙️ Версия контроллера' },
+  { control: 'Release name', label: '📦 Релиз' },
+  { control: 'Release suite', label: '🔄 Канал' },
+  { control: 'Current uptime', label: '⏱ Время работы' }
+];
 
 const DEFAULT_CONFIG = {
   token: '',
@@ -27,6 +43,7 @@ let runningId = '';
 let lastScheduledMinute = {};
 const scheduledQueue = [];
 const statuses = Object.fromEntries(BACKUP_IDS.map(id => [id, { state: 'idle', message: 'Ещё не запускалось.' }]));
+const controllerInfo = new Map();
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value));
@@ -78,10 +95,41 @@ function writeConfig(next) {
 function getPublicConfig() {
   return {
     token_set: Boolean(config.token),
+    token_preview: config.token ? `${config.token.slice(0, 5)}${'*'.repeat(8)}` : '',
     chat_id: config.chat_id,
     thread_id: config.thread_id,
     backups: clone(config.backups)
   };
+}
+
+function updateSystemValue(control, value) {
+  if (!SYSTEM_INFO_FIELDS.some(field => field.control === control)) return;
+  const cleaned = String(value == null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 48);
+  if (cleaned) controllerInfo.set(control, cleaned);
+  else controllerInfo.delete(control);
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildCaption(id, archiveName) {
+  const lines = [
+    `📦 <b>Резервная копия: ${escapeHtml(BACKUP_LABELS[id] || id)}</b>`,
+    `📄 <code>${escapeHtml(String(archiveName).slice(0, 120))}</code>`
+  ];
+  for (const field of SYSTEM_INFO_FIELDS) {
+    const value = controllerInfo.get(field.control);
+    if (value) lines.push(`${field.label}: ${escapeHtml(value)}`);
+  }
+  return lines.join('\n');
 }
 
 function getStatuses() {
@@ -176,7 +224,7 @@ async function createArchive(id) {
       .sort((a, b) => b.mtime - a.mtime);
     if (!candidates.length) throw new Error('Не найден архив SprutHub-Auto-*.tar.gz.');
     const archivePath = candidates[0].file;
-    return { path: archivePath, name: path.basename(archivePath), size: assertArchiveSize(archivePath) };
+    return { id, path: archivePath, name: path.basename(archivePath), size: assertArchiveSize(archivePath) };
   }
 
   let args;
@@ -195,7 +243,7 @@ async function createArchive(id) {
     assertArchiveSize(temporaryPath);
     fs.renameSync(temporaryPath, finalPath);
     fs.chmodSync(finalPath, 0o600);
-    return { path: finalPath, name: outputName, size: assertArchiveSize(finalPath) };
+    return { id, path: finalPath, name: outputName, size: assertArchiveSize(finalPath) };
   } catch (error) {
     try { fs.unlinkSync(temporaryPath); } catch (_) {}
     if (error.code === 'ETIMEDOUT') throw new Error('Создание архива заняло больше 10 минут.');
@@ -206,7 +254,7 @@ async function createArchive(id) {
 
 async function sendToTelegram(archive) {
   if (!config.token || !config.chat_id) throw new Error('Сначала сохраните токен бота и Chat ID Telegram.');
-  const caption = `Резервная копия: ${archive.name}`;
+  const caption = buildCaption(archive.id, archive.name);
   const curlConfigPath = path.join(PRIVATE_DIR, `telegram-send-${process.pid}-${crypto.randomBytes(6).toString('hex')}.conf`);
   const lines = [
     `url = ${curlConfigValue(`https://api.telegram.org/bot${config.token}/sendDocument`)}`,
@@ -302,6 +350,7 @@ setInterval(checkSchedules, 15 * 1000);
 module.exports = {
   getPublicConfig,
   getStatuses,
+  updateSystemValue,
   saveConfigFromUi,
   startBackup,
   backupIds: BACKUP_IDS.slice()

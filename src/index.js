@@ -2056,6 +2056,8 @@ client.on('message', (topic, payloadBuffer) => {
   const control = ctrlMatch[2];
   const shortTopic = `${device}/${control}`;
 
+  if (device === 'system') backupManager.updateSystemValue(control, payload);
+
   collectDevicesFromTopic(device, control);
 
   if (isMonitoredInputTopic(device, control)) {

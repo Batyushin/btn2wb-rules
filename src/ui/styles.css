@@ -432,6 +432,7 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
 .backup-token-note { grid-column: span 12; display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; }
 .backup-token-note label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .backup-token-note input, .backup-enable input { width: 17px; height: 17px; flex: 0 0 17px; accent-color: var(--accent); }
+.backup-token-input { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; }
 .backup-services { display: flex; flex-direction: column; gap: 10px; }
 .backup-service-card { min-width: 0; padding: 12px 14px; border: 1px solid var(--row-line); border-radius: var(--radius); background: var(--row-surface); }
 .backup-service-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }

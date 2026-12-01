@@ -208,11 +208,11 @@
           </div>
           <section class="panel backup-card">
             <div class="backup-section-heading">
-              <div><h2>Подключение Telegram</h2><p>Токен хранится только на контроллере и не показывается после сохранения.</p></div>
+              <div><h2>Подключение Telegram</h2><p>Токен хранится только на контроллере. После сохранения показываются первые 5 символов и маска.</p></div>
             </div>
             <div id="backupLegacyWarning" class="backup-warning" hidden></div>
             <div class="field-grid backup-credentials">
-              <label class="field span-6"><span>Токен бота</span><input id="backupBotToken" type="password" autocomplete="new-password" placeholder="Вставьте токен от BotFather"></label>
+              <label class="field span-6"><span>Токен бота</span><input id="backupBotToken" class="backup-token-input" type="password" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Вставьте токен от BotFather"></label>
               <label class="field span-3"><span>Chat ID</span><input id="backupChatId" type="text" inputmode="numeric" placeholder="Например, -100…"></label>
               <label class="field span-3"><span>ID темы (необязательно)</span><input id="backupThreadId" type="text" inputmode="numeric" placeholder="0 — без темы"></label>
               <div class="backup-token-note"><span id="backupTokenState">Токен ещё не сохранён.</span><label><input id="backupClearToken" type="checkbox"><span>Удалить сохранённый токен</span></label></div>
