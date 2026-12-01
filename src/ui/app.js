@@ -437,6 +437,16 @@ function renderSpruthub() {
 
 const backupTitles = { node_red: 'Node-RED', wirenboard: 'Настройки Wiren Board', spruthub: 'Sprut.hub' };
 
+function syncBackupDayPicker(card) {
+  const dayCheckboxes = Array.from(card.querySelectorAll('[data-backup-day]'));
+  const selectAll = card.querySelector('[data-backup-select-all]');
+  const selectedCount = dayCheckboxes.filter(input => input.checked).length;
+  dayCheckboxes.forEach(input => input.closest('.backup-day-option').classList.toggle('selected', input.checked));
+  selectAll.checked = dayCheckboxes.length > 0 && selectedCount === dayCheckboxes.length;
+  selectAll.indeterminate = selectedCount > 0 && selectedCount < dayCheckboxes.length;
+  selectAll.closest('.backup-day-option').classList.toggle('selected', selectAll.checked || selectAll.indeterminate);
+}
+
 function renderBackupStatuses(status = {}) {
   const jobs = status.jobs || {};
   document.querySelectorAll('.backup-service-card').forEach(card => {
@@ -470,7 +480,9 @@ function renderBackupConfig(body) {
   document.querySelectorAll('.backup-service-card').forEach(card => {
     const item = (config.backups || {})[card.dataset.backupId] || {};
     card.querySelector('[data-backup-enabled]').checked = item.enabled === true;
-    card.querySelector('[data-backup-day]').value = String(item.day == null ? 1 : item.day);
+    const days = Array.isArray(item.days) ? item.days.map(Number) : [Number(item.day == null ? 1 : item.day)];
+    card.querySelectorAll('[data-backup-day]').forEach(input => { input.checked = days.includes(Number(input.value)); });
+    syncBackupDayPicker(card);
     card.querySelector('[data-backup-time]').value = item.time || '04:00';
   });
   const warning = document.getElementById('backupLegacyWarning');
@@ -517,7 +529,7 @@ function readBackupConfigForm() {
   document.querySelectorAll('.backup-service-card').forEach(card => {
     backups[card.dataset.backupId] = {
       enabled: card.querySelector('[data-backup-enabled]').checked,
-      day: Number(card.querySelector('[data-backup-day]').value),
+      days: Array.from(card.querySelectorAll('[data-backup-day]:checked'), input => Number(input.value)),
       time: card.querySelector('[data-backup-time]').value
     };
   });
@@ -550,6 +562,7 @@ async function saveBackupConfig() {
     showToast(body.status || 'Настройки резервного копирования сохранены');
   } catch (error) {
     document.getElementById('backupConfigStatus').textContent = error.message;
+    if (/токен|Chat ID|Telegram/i.test(error.message)) document.querySelector('.backup-telegram-settings').open = true;
     showToast(error.message, true);
   } finally {
     state.backupBusy = false;
@@ -992,6 +1005,14 @@ document.getElementById('backupBotToken').addEventListener('blur', event => {
   }
 });
 document.getElementById('backupPanel').addEventListener('change', event => {
+  if (event.target.matches('[data-backup-select-all]')) {
+    const card = event.target.closest('[data-backup-id]');
+    if (card) card.querySelectorAll('[data-backup-day]').forEach(input => { input.checked = event.target.checked; });
+    if (card) syncBackupDayPicker(card);
+  } else if (event.target.matches('[data-backup-day]')) {
+    const card = event.target.closest('[data-backup-id]');
+    if (card) syncBackupDayPicker(card);
+  }
   if (event.target.id === 'backupClearToken') {
     document.getElementById('backupBotToken').disabled = event.target.checked && Boolean(state.backups && state.backups.token_set);
   }

@@ -50,15 +50,10 @@
             </div>
           </details>
           <details class="nav-group" open>
-            <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">▣</span><span>Резервные копии</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
-            <div class="nav-group-items">
-              <button class="nav-item" data-tab="backups" type="button" aria-label="Резервное копирование в Telegram" title="Резервное копирование"><span class="nav-icon" aria-hidden="true">➤</span><span class="nav-label">Telegram</span></button>
-            </div>
-          </details>
-          <details class="nav-group" open>
             <summary class="nav-group-title"><span class="nav-group-icon" aria-hidden="true">⚙</span><span>Контроллер</span><span class="nav-group-chevron" aria-hidden="true">⌄</span></summary>
             <div class="nav-group-items">
               <button class="nav-item" data-tab="nativeLogic" type="button" aria-label="Штатная логика" title="Штатная логика"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Штатная логика</span></button>
+              <button class="nav-item" data-tab="backups" type="button" aria-label="Резервные копии" title="Резервные копии"><span class="nav-icon" aria-hidden="true">▣</span><span class="nav-label">Резервные копии</span></button>
             </div>
           </details>
           <details class="nav-group" open>
@@ -203,41 +198,39 @@
             <div>
               <p class="eyebrow">РЕЗЕРВНЫЕ КОПИИ</p>
               <h1>Резервные копии</h1>
-              <p class="page-description">Настройте расписание отправки в Telegram. Любой архив можно скачать вручную — даже без Telegram.</p>
+              <p class="page-description">Создавайте архивы вручную и скачивайте их. При желании настройте автоматическую отправку в Telegram.</p>
             </div>
           </div>
           <section class="panel backup-card">
-            <div class="backup-section-heading">
-              <div><h2>Подключение Telegram</h2><p>Токен хранится только на контроллере. После сохранения показываются первые 5 символов и маска.</p></div>
-            </div>
             <div id="backupLegacyWarning" class="backup-warning" hidden></div>
+            <div class="backup-section-heading">
+              <div><h2>Архивы и расписание</h2><p>Настройте дни и время для каждого архива. Ручное создание и скачивание не требуют расписания или Telegram.</p></div>
+            </div>
+            <div class="backup-services">
+              <article class="backup-service-card" data-backup-id="node_red">
+                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Node-RED</strong><small>Архив /mnt/data/wb-node-red, без node_modules и .npm</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
+                <div class="backup-service-controls"><div class="backup-schedule-fields"><div class="backup-day-picker" role="group" aria-label="Дни недели"><span class="backup-field-label">Дни</span><label class="backup-day-option"><input type="checkbox" data-backup-day value="1"><span>Пн</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="2"><span>Вт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="3"><span>Ср</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="4"><span>Чт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="5"><span>Пт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="6"><span>Сб</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="0"><span>Вс</span></label><label class="backup-day-option backup-day-all"><input type="checkbox" data-backup-select-all><span>Все</span></label></div><label class="field backup-inline-field"><span>Время</span><input type="time" data-backup-time></label></div><div class="backup-service-actions"><button class="button button-primary" type="button" data-backup-download>Создать и скачать</button><button class="button button-secondary" type="button" data-backup-run>Отправить в Telegram</button></div></div>
+              </article>
+              <article class="backup-service-card" data-backup-id="wirenboard">
+                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Настройки Wiren Board</strong><small>Архив каталога /mnt/data/etc</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
+                <div class="backup-service-controls"><div class="backup-schedule-fields"><div class="backup-day-picker" role="group" aria-label="Дни недели"><span class="backup-field-label">Дни</span><label class="backup-day-option"><input type="checkbox" data-backup-day value="1"><span>Пн</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="2"><span>Вт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="3"><span>Ср</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="4"><span>Чт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="5"><span>Пт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="6"><span>Сб</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="0"><span>Вс</span></label><label class="backup-day-option backup-day-all"><input type="checkbox" data-backup-select-all><span>Все</span></label></div><label class="field backup-inline-field"><span>Время</span><input type="time" data-backup-time></label></div><div class="backup-service-actions"><button class="button button-primary" type="button" data-backup-download>Создать и скачать</button><button class="button button-secondary" type="button" data-backup-run>Отправить в Telegram</button></div></div>
+              </article>
+              <article class="backup-service-card" data-backup-id="spruthub">
+                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Sprut.hub</strong><small>Самый свежий архив SprutHub-Auto-*.tar.gz</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
+                <div class="backup-service-controls"><div class="backup-schedule-fields"><div class="backup-day-picker" role="group" aria-label="Дни недели"><span class="backup-field-label">Дни</span><label class="backup-day-option"><input type="checkbox" data-backup-day value="1"><span>Пн</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="2"><span>Вт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="3"><span>Ср</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="4"><span>Чт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="5"><span>Пт</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="6"><span>Сб</span></label><label class="backup-day-option"><input type="checkbox" data-backup-day value="0"><span>Вс</span></label><label class="backup-day-option backup-day-all"><input type="checkbox" data-backup-select-all><span>Все</span></label></div><label class="field backup-inline-field"><span>Время</span><input type="time" data-backup-time></label></div><div class="backup-service-actions"><button class="button button-primary" type="button" data-backup-download>Создать и скачать</button><button class="button button-secondary" type="button" data-backup-run>Отправить в Telegram</button></div></div>
+              </article>
+            </div>
+            <div class="backup-actions"><div id="backupConfigStatus" class="native-status" role="status" aria-live="polite">Загрузка настроек…</div><button id="backupSaveButton" class="button button-primary" type="button" disabled>Сохранить настройки</button></div>
+          </section>
+          <details class="panel backup-card backup-telegram-settings">
+            <summary class="backup-section-heading backup-telegram-summary"><div><h2>Telegram — дополнительные возможности</h2><p>Для еженедельной и ручной отправки архивов.</p></div><span class="backup-telegram-chevron" aria-hidden="true">⌄</span></summary>
             <div class="field-grid backup-credentials">
               <label class="field span-6"><span>Токен бота</span><input id="backupBotToken" class="backup-token-input" type="password" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Вставьте токен от BotFather"></label>
               <label class="field span-3"><span>Chat ID</span><input id="backupChatId" type="text" inputmode="numeric" placeholder="Например, -100…"></label>
               <label class="field span-3"><span>ID темы (необязательно)</span><input id="backupThreadId" type="text" inputmode="numeric" placeholder="0 — без темы"></label>
               <div class="backup-token-note"><span id="backupTokenState">Токен ещё не сохранён.</span><label><input id="backupClearToken" type="checkbox"><span>Удалить сохранённый токен</span></label></div>
             </div>
-          </section>
-          <section class="panel backup-card">
-            <div class="backup-section-heading">
-              <div><h2>Архивы и расписание</h2><p>Выберите копии для расписания. День недели и время задаются рядом для каждого архива.</p></div>
-            </div>
-            <div class="backup-services">
-              <article class="backup-service-card" data-backup-id="node_red">
-                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Node-RED</strong><small>Архив /mnt/data/wb-node-red, без node_modules и .npm</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
-                <div class="backup-service-controls"><div class="backup-schedule-fields"><label class="field backup-inline-field"><span>День</span><select data-backup-day><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option><option value="0">Воскресенье</option></select></label><label class="field backup-inline-field"><span>Время</span><input type="time" data-backup-time></label></div><div class="backup-service-actions"><button class="button button-secondary" type="button" data-backup-run>Отправить в Telegram</button><button class="button button-secondary" type="button" data-backup-download>Скачать архив</button></div></div>
-              </article>
-              <article class="backup-service-card" data-backup-id="wirenboard">
-                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Настройки Wiren Board</strong><small>Архив каталога /mnt/data/etc</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
-                <div class="backup-service-controls"><div class="backup-schedule-fields"><label class="field backup-inline-field"><span>День</span><select data-backup-day><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option><option value="0">Воскресенье</option></select></label><label class="field backup-inline-field"><span>Время</span><input type="time" data-backup-time></label></div><div class="backup-service-actions"><button class="button button-secondary" type="button" data-backup-run>Отправить в Telegram</button><button class="button button-secondary" type="button" data-backup-download>Скачать архив</button></div></div>
-              </article>
-              <article class="backup-service-card" data-backup-id="spruthub">
-                <div class="backup-service-heading"><label class="backup-enable"><input type="checkbox" data-backup-enabled><span><strong>Sprut.hub</strong><small>Самый свежий архив SprutHub-Auto-*.tar.gz</small></span></label><span class="backup-job-status" data-backup-status>Ещё не запускалось.</span></div>
-                <div class="backup-service-controls"><div class="backup-schedule-fields"><label class="field backup-inline-field"><span>День</span><select data-backup-day><option value="1">Понедельник</option><option value="2">Вторник</option><option value="3">Среда</option><option value="4">Четверг</option><option value="5">Пятница</option><option value="6">Суббота</option><option value="0">Воскресенье</option></select></label><label class="field backup-inline-field"><span>Время</span><input type="time" data-backup-time></label></div><div class="backup-service-actions"><button class="button button-secondary" type="button" data-backup-run>Отправить в Telegram</button><button class="button button-secondary" type="button" data-backup-download>Скачать архив</button></div></div>
-              </article>
-            </div>
-            <div class="backup-actions"><div id="backupConfigStatus" class="native-status" role="status" aria-live="polite">Загрузка настроек…</div><button id="backupSaveButton" class="button button-primary" type="button" disabled>Сохранить и включить расписания</button></div>
-          </section>
+          </details>
         </section>
 
         <section id="previewPanel" class="preview-panel">
