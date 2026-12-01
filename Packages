@@ -1,16 +1,16 @@
 Package: btn2wb-rules
-Version: 2.2.0
+Version: 2.3.0
 Architecture: all
 Maintainer: Dmitry Batyushin (@red_ik) <batyushin@batyushin.ru>
-Depends: nodejs, mosquitto, wb-rules, wb-mqtt-homeui (>= 2.241.0), wb-mqtt-serial
-Filename: pool/main/btn2wb-rules_2.2.0_all.deb
-Size: 1140356
-MD5sum: d0b0d09029e00ddbd44e643c333fc39f
-SHA1: 625119dc413199cc680620c0aaa38be10f0de23b
-SHA256: 2dfaea55c5758851163ead5421855e5414415b4647c5823a219d20fdc0b7177e
+Depends: nodejs, mosquitto, curl, tar, wb-rules, wb-mqtt-homeui (>= 2.241.0), wb-mqtt-serial
+Filename: pool/main/btn2wb-rules_2.3.0_all.deb
+Size: 1146260
+MD5sum: fcc0649acc17f7f686e4ca541da08984
+SHA1: 32cd406940f6e4c380b9f6bba311ed7c60b46ea3
+SHA256: 4a7caeae72f19721896017d94a1f12d8ebf31a02fc671b9ea467019172795bc8
 Section: misc
 Priority: optional
 Description: Wiren Board automation UI for rules, modules and integrations
  Generates native /etc/wb-rules/*.js files and provides module configuration,
- input diagnostics and a Sprut.hub integration settings page.
+ input diagnostics, a Sprut.hub integration settings page and scheduled backups.
 
