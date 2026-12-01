@@ -1822,6 +1822,55 @@ async function handleUiRequest(req, res) {
       return sendJson(res, 200, backupManager.getStatuses());
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/backups/download') {
+      const id = url.searchParams.get('id');
+      if (!backupManager.backupIds.includes(id)) {
+        return sendJson(res, 400, { error: 'Выберите один из доступных архивов.' });
+      }
+
+      let archive;
+      let clientDisconnected = false;
+      let cleaned = false;
+      const cleanup = () => {
+        if (!archive || !archive.cleanup || cleaned) return;
+        cleaned = true;
+        fs.promises.unlink(archive.path).catch(() => {});
+      };
+      res.once('close', () => {
+        if (archive) cleanup();
+        else clientDisconnected = true;
+      });
+      try {
+        archive = await backupManager.createArchive(id, { forDownload: true });
+      } catch (error) {
+        console.error(`[BACKUP] Не удалось подготовить архив для скачивания (${id}): ${error.message}`);
+        if (res.destroyed) return;
+        return sendJson(res, 500, { error: error.message || 'Не удалось подготовить архив.' });
+      }
+      if (clientDisconnected || res.destroyed) {
+        cleanup();
+        return;
+      }
+      const stream = fs.createReadStream(archive.path);
+      stream.on('error', error => {
+        cleanup();
+        console.error(`[BACKUP] Не удалось передать архив для скачивания (${id}): ${error.message}`);
+        if (!res.headersSent) sendJson(res, 500, { error: 'Не удалось передать архив для скачивания.' });
+        else res.destroy(error);
+      });
+
+      res.once('finish', cleanup);
+      res.writeHead(200, {
+        'Content-Type': 'application/gzip',
+        'Content-Length': archive.size,
+        'Content-Disposition': `attachment; filename="${archive.name}"`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      stream.pipe(res);
+      return;
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/backups/config') {
       let body;
       try {

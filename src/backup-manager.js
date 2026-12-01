@@ -201,19 +201,26 @@ function curlConfigValue(value) {
   return `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '\\r').replace(/\n/g, '\\n')}"`;
 }
 
-function assertArchiveSize(archivePath) {
+function getArchiveSize(archivePath) {
   const stat = fs.statSync(archivePath);
   if (!stat.isFile() || stat.size <= 0) throw new Error('Архив пустой или не найден.');
-  if (stat.size > MAX_TELEGRAM_FILE_SIZE) throw new Error('Архив больше лимита отправки Telegram (50 MiB).');
   return stat.size;
 }
 
-async function createArchive(id) {
+function assertTelegramArchiveSize(archivePath) {
+  const size = getArchiveSize(archivePath);
+  if (size > MAX_TELEGRAM_FILE_SIZE) throw new Error('Архив больше лимита отправки Telegram (50 MiB).');
+  return size;
+}
+
+async function createArchive(id, options = {}) {
   fs.mkdirSync(ARCHIVE_DIR, { recursive: true, mode: 0o700 });
   fs.chmodSync(ARCHIVE_DIR, 0o700);
+  const downloadOnly = options.forDownload === true;
   const outputName = id === 'node_red' ? 'node-red.tar.gz' : 'wirenboard-configs.tar.gz';
-  const finalPath = path.join(ARCHIVE_DIR, outputName);
-  const temporaryPath = path.join(ARCHIVE_DIR, `${outputName}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+  const archiveId = `${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
+  const finalPath = path.join(ARCHIVE_DIR, downloadOnly ? `download-${archiveId}-${outputName}` : outputName);
+  const temporaryPath = path.join(ARCHIVE_DIR, `${outputName}.${archiveId}.tmp`);
 
   if (id === 'spruthub') {
     const sourceDir = '/mnt/data/makesimple/.Backup';
@@ -224,7 +231,7 @@ async function createArchive(id) {
       .sort((a, b) => b.mtime - a.mtime);
     if (!candidates.length) throw new Error('Не найден архив SprutHub-Auto-*.tar.gz.');
     const archivePath = candidates[0].file;
-    return { id, path: archivePath, name: path.basename(archivePath), size: assertArchiveSize(archivePath) };
+    return { id, path: archivePath, name: path.basename(archivePath), size: getArchiveSize(archivePath), cleanup: false };
   }
 
   let args;
@@ -240,10 +247,13 @@ async function createArchive(id) {
 
   try {
     await execFileAsync('/bin/tar', args, { timeout: 10 * 60 * 1000, maxBuffer: 1024 * 1024 });
-    assertArchiveSize(temporaryPath);
+    const size = getArchiveSize(temporaryPath);
+    if (!downloadOnly && size > MAX_TELEGRAM_FILE_SIZE) {
+      throw new Error('Архив больше лимита отправки Telegram (50 MiB).');
+    }
     fs.renameSync(temporaryPath, finalPath);
     fs.chmodSync(finalPath, 0o600);
-    return { id, path: finalPath, name: outputName, size: assertArchiveSize(finalPath) };
+    return { id, path: finalPath, name: outputName, size, cleanup: downloadOnly };
   } catch (error) {
     try { fs.unlinkSync(temporaryPath); } catch (_) {}
     if (error.code === 'ETIMEDOUT') throw new Error('Создание архива заняло больше 10 минут.');
@@ -254,6 +264,7 @@ async function createArchive(id) {
 
 async function sendToTelegram(archive) {
   if (!config.token || !config.chat_id) throw new Error('Сначала сохраните токен бота и Chat ID Telegram.');
+  assertTelegramArchiveSize(archive.path);
   const caption = buildCaption(archive.id, archive.name);
   const curlConfigPath = path.join(PRIVATE_DIR, `telegram-send-${process.pid}-${crypto.randomBytes(6).toString('hex')}.conf`);
   const lines = [
@@ -353,5 +364,6 @@ module.exports = {
   updateSystemValue,
   saveConfigFromUi,
   startBackup,
+  createArchive,
   backupIds: BACKUP_IDS.slice()
 };

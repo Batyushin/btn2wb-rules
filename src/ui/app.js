@@ -569,6 +569,44 @@ async function runBackupNow(id) {
   }
 }
 
+async function downloadBackup(id, button) {
+  if (button.disabled) return;
+  const originalLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = 'Готовлю архив…';
+  try {
+    const response = await fetch(`/api/backups/download?id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+    const contentType = response.headers.get('content-type') || '';
+    if (!response.ok || !contentType.includes('application/gzip')) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || 'Не удалось скачать архив. Обновите страницу и повторите попытку.');
+    }
+
+    const blob = await response.blob();
+    const disposition = response.headers.get('content-disposition') || '';
+    const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const plainName = disposition.match(/filename="?([^";]+)"?/i);
+    let filename = plainName ? plainName[1] : `${id}-backup.tar.gz`;
+    if (encodedName) {
+      try { filename = decodeURIComponent(encodedName[1]); } catch (_) {}
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    showToast(`Архив скачан: ${filename}`);
+  } catch (error) {
+    showToast(error.message || 'Не удалось скачать архив.', true);
+  } finally {
+    button.disabled = false;
+    button.textContent = originalLabel;
+  }
+}
+
 form.addEventListener('submit', event => event.preventDefault());
 
 function selectTab(tab) {
@@ -961,9 +999,15 @@ document.getElementById('backupPanel').addEventListener('change', event => {
 });
 document.getElementById('backupPanel').addEventListener('click', event => {
   const runButton = event.target.closest('[data-backup-run]');
-  if (!runButton) return;
-  const card = runButton.closest('[data-backup-id]');
-  if (card) runBackupNow(card.dataset.backupId);
+  if (runButton) {
+    const card = runButton.closest('[data-backup-id]');
+    if (card) runBackupNow(card.dataset.backupId);
+    return;
+  }
+  const downloadButton = event.target.closest('[data-backup-download]');
+  if (!downloadButton) return;
+  const card = downloadButton.closest('[data-backup-id]');
+  if (card) downloadBackup(card.dataset.backupId, downloadButton);
 });
 
 form.addEventListener('input', event => {
