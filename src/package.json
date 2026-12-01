@@ -1,6 +1,6 @@
 {
   "name": "btn2wb-rules",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "Автоматизация Wiren Board: правила, настройка модулей и интеграции",
   "main": "index.js",
   "author": "Дмитрий Батюшин (@red_ik)",

@@ -449,9 +449,20 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
 .backup-service-controls .field { flex-direction: row; align-items: center; gap: 7px; }
 .backup-service-controls .field > span { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .backup-service-controls select, .backup-service-controls input { min-height: 34px; padding: 5px 9px; }
-.backup-service-controls select { width: 140px; }
 .backup-service-controls input[type="time"] { width: 100px; }
 .backup-service-actions { gap: 8px; }
+.backup-day-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.backup-field-label { margin-right: 2px; color: var(--muted); font-size: 12px; }
+.backup-day-option { min-height: 30px; padding: 3px 6px; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--field-line); border-radius: 6px; color: var(--ink); background: var(--surface); font-size: 12px; cursor: pointer; }
+.backup-day-option.selected { border-color: var(--accent); background: var(--accent-soft); }
+.backup-day-option input { width: 13px; height: 13px; min-height: auto; margin: 0; padding: 0; accent-color: var(--accent); }
+.backup-day-all { margin-left: 3px; font-weight: 600; }
+.backup-telegram-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; list-style: none; cursor: pointer; }
+.backup-telegram-summary { margin-bottom: 0; }
+.backup-telegram-settings[open] .backup-telegram-summary { margin-bottom: 16px; }
+.backup-telegram-summary::-webkit-details-marker { display: none; }
+.backup-telegram-chevron { color: var(--muted); transition: transform .15s ease; }
+.backup-telegram-settings[open] .backup-telegram-chevron { transform: rotate(180deg); }
 .backup-warning { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--danger); border-radius: var(--radius); color: var(--ink); background: var(--danger-soft); font-size: 13px; }
 .backup-warning ul { margin: 6px 0 0; padding-left: 20px; }
 .backup-actions { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
@@ -553,7 +564,8 @@ h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; }
   .backup-service-heading { flex-direction: column; gap: 7px; }
   .backup-job-status { max-width: none; text-align: left; }
   .backup-service-controls { margin-left: 0; align-items: stretch; }
-  .backup-schedule-fields { justify-content: space-between; }
+  .backup-schedule-fields { width: 100%; justify-content: space-between; }
+  .backup-day-picker { flex: 0 1 auto; }
   .backup-service-actions { width: 100%; }
   .backup-service-actions .button { flex: 1; }
   .backup-actions { align-items: stretch; flex-direction: column; }

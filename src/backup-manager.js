@@ -32,9 +32,9 @@ const DEFAULT_CONFIG = {
   chat_id: '',
   thread_id: '0',
   backups: {
-    node_red: { enabled: false, day: 1, time: '04:00' },
-    wirenboard: { enabled: false, day: 1, time: '04:30' },
-    spruthub: { enabled: false, day: 1, time: '05:00' }
+    node_red: { enabled: false, days: [1], time: '04:00' },
+    wirenboard: { enabled: false, days: [1], time: '04:30' },
+    spruthub: { enabled: false, days: [1], time: '05:00' }
   }
 };
 
@@ -60,9 +60,19 @@ function loadConfig() {
     for (const id of BACKUP_IDS) {
       if (!saved.backups || !saved.backups[id]) continue;
       const item = saved.backups[id];
+      const enabled = item.enabled === true;
+      let days;
+      if (Array.isArray(item.days)) {
+        days = Array.from(new Set(item.days.map(Number).filter(day => Number.isInteger(day) && day >= 0 && day <= 6))).sort((a, b) => a - b);
+      } else if (Number.isInteger(item.day) && item.day >= 0 && item.day <= 6) {
+        days = [item.day];
+      } else {
+        days = DEFAULT_CONFIG.backups[id].days.slice();
+      }
+      if (enabled && !days.length) days = DEFAULT_CONFIG.backups[id].days.slice();
       result.backups[id] = {
-        enabled: item.enabled === true,
-        day: Number.isInteger(item.day) && item.day >= 0 && item.day <= 6 ? item.day : DEFAULT_CONFIG.backups[id].day,
+        enabled,
+        days,
         time: /^([01]\d|2[0-3]):[0-5]\d$/.test(item.time || '') ? item.time : DEFAULT_CONFIG.backups[id].time
       };
     }
@@ -161,12 +171,13 @@ function saveConfigFromUi(body) {
   for (const id of BACKUP_IDS) {
     const item = body.backups[id];
     if (!item || typeof item.enabled !== 'boolean') return { error: 'Проверьте параметры всех трёх видов резервного копирования.' };
-    const day = Number(item.day);
+    const rawDays = Array.isArray(item.days) ? item.days : item.day == null ? [] : [item.day];
+    const days = Array.from(new Set(rawDays.map(Number)));
     const time = String(item.time || '').trim();
-    if (!Number.isInteger(day) || day < 0 || day > 6 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
-      return { error: 'Для каждого выбранного архива укажите корректный день и время.' };
+    if (days.length > 7 || days.some(day => !Number.isInteger(day) || day < 0 || day > 6) || (item.enabled && !days.length) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      return { error: 'Для каждого архива с расписанием выберите хотя бы один день и укажите корректное время.' };
     }
-    next.backups[id] = { enabled: item.enabled, day, time };
+    next.backups[id] = { enabled: item.enabled, days: days.sort((a, b) => a - b), time };
   }
 
   const hasScheduledBackup = BACKUP_IDS.some(id => next.backups[id].enabled);
@@ -345,7 +356,7 @@ function checkSchedules() {
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const id = BACKUP_IDS.find(candidate => {
     const schedule = config.backups[candidate];
-    return schedule.enabled && schedule.day === now.getDay() && schedule.time === time && lastScheduledMinute[candidate] !== minute;
+    return schedule.enabled && schedule.days.includes(now.getDay()) && schedule.time === time && lastScheduledMinute[candidate] !== minute;
   });
   if (!id) return;
   lastScheduledMinute[id] = minute;
